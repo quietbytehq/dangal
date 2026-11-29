@@ -95,6 +95,8 @@ var special_cd := 0.0
 var kick_special_cd := 0.0
 var flash := 0.0
 var H := 300.0
+## Set by main once the round is decided: nothing still in the air can hurt us.
+var round_over := false
 
 var _counts := {}
 var _fps := 12.0
@@ -156,6 +158,7 @@ func reset_for_round(x: float) -> void:
 	position = Vector2(x, floor_y)
 	reset_physics_interpolation()
 	health = max_health
+	round_over = false
 	vel = Vector2.ZERO
 	slide = 0.0
 	special_cd = 0.0
@@ -422,7 +425,7 @@ func _extra_lift() -> float:
 	return sin(p * PI) * H * EXTRA_JUMP
 
 
-func _start_attack(atk_name: String) -> void:
+func _start_attack(atk_name: String, shout := true) -> void:
 	state = atk_name
 	hit_landed = false
 	_hits_done = 0
@@ -430,6 +433,8 @@ func _start_attack(atk_name: String) -> void:
 	_props_hit.clear()
 	_play(atk_name, _length(atk_name) / float(attacks[atk_name]["time"]))
 	Sound.sfx("whoosh", -4.0)
+	if not shout:
+		return
 	if atk_name in ["jab", "crouch_punch"]:
 		say("jab_shout", 0.45)
 	else:
@@ -437,7 +442,7 @@ func _start_attack(atk_name: String) -> void:
 
 
 func _start_kick_special() -> void:
-	_start_attack("kick_special")
+	_start_attack("kick_special", false)
 	kick_special_cd = KICK_SPECIAL_COOLDOWN
 	say("kick_special_shout")
 	if char_id == "rustam":
@@ -648,6 +653,8 @@ func land_from_throw(damage: int) -> void:
 	_visual.position = Vector2.ZERO
 	z_index = 0
 	combo = 1
+	if round_over:
+		damage = 0
 	health = max(health - damage, 0)
 	flash = 0.1
 	gain_meter(6.0)
@@ -724,7 +731,7 @@ func celebrate() -> void:
 ## Returns true if the hit connected, false if it was blocked or ignored.
 ## Every attack can be blocked by holding back, standing or crouching.
 func take_hit(damage: int, push: float, hitstun: float, from_dir: int, low := false) -> bool:
-	if state == "ko" or state in THROWN_STATES:
+	if state == "ko" or state in THROWN_STATES or round_over:
 		return false
 	var can_guard: bool = state in ["idle", "walk", "crouch", "block", "crouch_block"] and not locked
 	# any attack can be blocked by holding back, standing or crouching
@@ -755,14 +762,25 @@ func take_hit(damage: int, push: float, hitstun: float, from_dir: int, low := fa
 		state = "ko"
 		_play("knockdown")
 		say("ko_cry")
-		get_tree().create_timer(_length("knockdown") * 0.55).timeout.connect(
-				func(): Sound.sfx("body_fall", 0.0, 0.02))
+		_after(_length("knockdown") * 0.55, func(): Sound.sfx("body_fall", 0.0, 0.02))
 		knocked_out.emit(self)
 	else:
 		state = "hit"
 		_play("hit", _length("hit") / max(hitstun, HIT_TIME))
 		say("hurt1" if randf() < 0.5 else "hurt2", 0.7)
 	return true
+
+
+## Run `fn` after `seconds`, on a timer owned by this fighter: if the fighter is removed
+## first (back to the menu mid-fall), the timer goes with it and nothing fires.
+func _after(seconds: float, fn: Callable) -> void:
+	var t := Timer.new()
+	t.one_shot = true
+	t.wait_time = maxf(seconds, 0.01)
+	t.timeout.connect(fn)
+	t.timeout.connect(t.queue_free)
+	add_child(t)
+	t.start()
 
 
 func _on_animation_finished() -> void:
@@ -772,7 +790,7 @@ func _on_animation_finished() -> void:
 		return
 	if state == "down":
 		# lie there a beat, then get up by playing the fall backwards
-		get_tree().create_timer(0.35).timeout.connect(func():
+		_after(0.35, func():
 			if state == "down":
 				state = "getup"
 				_play("knockdown", -2.2))

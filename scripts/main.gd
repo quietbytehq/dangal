@@ -64,6 +64,7 @@ const HELP_CONTROLS := [
 	["Pause / menu", "Enter", "Enter", "Start"],
 ]
 ## [move, how to do it]. "Forward" means towards your opponent.
+const HELP_PAGES := 3
 const HELP_MOVES := [
 	["Jab / Palm strike", "Punch"],
 	["Roundhouse / Push kick", "Kick"],
@@ -129,7 +130,12 @@ var _ui_bold: Font
 var _pause_idx := 0
 var _cues := {}
 var _round_winner: Fighter
+## Full sprite sets, only for the fighters in (or about to be in) a match.
 var _sprite_cache := {}
+## Light per-fighter data for menus: first idle frame, feet anchor, body height.
+var _cards := {}
+## Fighters whose sheets were requested from the background loader.
+var _prefetched: Array = []
 var _stage_tex := {}
 var _combo := {1: [0, 0.0], 2: [0, 0.0]}   # player -> [hits, time left on screen]
 var _hitstop_token := 0
@@ -202,7 +208,7 @@ func _ready() -> void:
 		_flags[id] = load(fp) if ResourceLoader.exists(fp) else null
 	for id in Characters.ROSTER:
 		var def := Characters.get_def(id)
-		_sprite_cache[id] = SpriteLibrary.load_character(def["sprites"], def["json"])
+		_cards[id] = SpriteLibrary.load_card(def["sprites"], def["json"])
 		_portraits[id] = {}
 		for kind in ["callout", "win", "beaten"]:
 			var path := "res://assets/portraits/%s_%s.jpg" % [id, kind]
@@ -259,7 +265,9 @@ func _smoke_test() -> void:
 		for prop in get_tree().get_nodes_in_group("props"):
 			prop.hit(Vector2(randf_range(-600, 600), -500), 200)
 		await get_tree().create_timer(8.0, true, false, true).timeout
-		print("SMOKE stage %d ok: p1 %d hp, p2 %d hp" % [st, p1.health, p2.health])
+		print("SMOKE stage %d ok: p1 %d hp, p2 %d hp, memory %d MB, textures %d MB" % [st, p1.health, p2.health,
+				Performance.get_monitor(Performance.MEMORY_STATIC) / 1048576,
+				Performance.get_monitor(Performance.RENDER_TEXTURE_MEM_USED) / 1048576])
 	print("SMOKE PASSED")
 	get_tree().quit()
 
@@ -296,6 +304,9 @@ func _shots() -> void:
 	_help_page = 1
 	await wait.call(0.2)
 	await snap.call("help_moves")
+	_help_page = 2
+	await wait.call(0.2)
+	await snap.call("help_fighters")
 	_help_open = false
 	_enter_select()
 	_cursor = {1: 4, 2: 3}
@@ -439,7 +450,7 @@ func _enter_title() -> void:
 	if _slides.is_empty():
 		title_show = TitleShow.new()
 		world.add_child(title_show)
-		title_show.setup(_sprite_cache[Characters.ROSTER[0]], _sprite_cache[Characters.ROSTER[1]])
+		title_show.setup(_fighter_data(Characters.ROSTER[0]), _fighter_data(Characters.ROSTER[1]))
 		title_show.impact.connect(func(amount: float): shake = max(shake, amount))
 	if ResourceLoader.exists("res://assets/audio/music/title.ogg"):
 		Sound.play_music("title")
@@ -601,6 +612,8 @@ func _process_select() -> void:
 			_cues.clear()
 			phase = "stage"
 			phase_time = 0.0
+			# load both fighters in the background while the stage is picked
+			_prefetch_fighters([_id(1), _id(2)])
 			# the stage screen opens on player 1's home stage
 			for i in STAGES.size():
 				if STAGES[i].get("home", "") == _id(1):
@@ -623,6 +636,7 @@ func _process_stage() -> void:
 		phase = "versus"
 		phase_time = 0.0
 		_cues.clear()
+		_prefetch_fighters([_id(1), _id(2)])
 		Sound.music_volume(-18.0)
 
 
@@ -651,6 +665,7 @@ func _start_match() -> void:
 	var id1: String = Characters.ROSTER[_cursor[1]]
 	var id2: String = Characters.ROSTER[_cursor[2]]
 	var mirror := id1 == id2
+	_keep_fighters([id1, id2])
 	p1 = _spawn(1, id1, Color.WHITE, 1.0)
 	# mirror match: player 2 gets a cooler palette and a slightly deeper voice
 	p2 = _spawn(2, id2, Color(0.78, 0.9, 1.25) if mirror else Color.WHITE, 0.9 if mirror else 1.0)
@@ -665,11 +680,47 @@ func _start_match() -> void:
 	_start_round()
 
 
+## A fighter's full sprite set, loaded on first use.
+func _fighter_data(id: String) -> Dictionary:
+	if not _sprite_cache.has(id):
+		var def := Characters.get_def(id)
+		_sprite_cache[id] = SpriteLibrary.load_character(def["sprites"], def["json"])
+	return _sprite_cache[id]
+
+
+## Start loading these fighters' sheets on background threads, so the match starts
+## without a pause. load() later picks up the finished (or still loading) result.
+func _prefetch_fighters(ids: Array) -> void:
+	for id in ids:
+		if _sprite_cache.has(id) or _prefetched.has(id):
+			continue
+		_prefetched.append(id)
+		var def := Characters.get_def(id)
+		for path in SpriteLibrary.sheet_paths(def["sprites"], def["json"]):
+			if ResourceLoader.load_threaded_get_status(path) == ResourceLoader.THREAD_LOAD_INVALID_RESOURCE:
+				ResourceLoader.load_threaded_request(path)
+
+
+## Let go of every fighter's sprites except these, so only one match is ever in memory.
+func _keep_fighters(ids: Array) -> void:
+	for id in _sprite_cache.keys():
+		if not id in ids:
+			_sprite_cache.erase(id)
+	# collect and drop background loads for fighters that were picked and then changed
+	for id in _prefetched:
+		if not id in ids:
+			var def := Characters.get_def(id)
+			for path in SpriteLibrary.sheet_paths(def["sprites"], def["json"]):
+				if ResourceLoader.load_threaded_get_status(path) != ResourceLoader.THREAD_LOAD_INVALID_RESOURCE:
+					ResourceLoader.load_threaded_get(path)
+	_prefetched.clear()
+
+
 func _spawn(p: int, id: String, tint: Color, pitch: float) -> Fighter:
 	var f := Fighter.new()
 	f.floor_y = FLOOR_Y
 	world.add_child(f)
-	f.setup(p, id, _sprite_cache[id], tint, pitch)
+	f.setup(p, id, _fighter_data(id), tint, pitch)
 	f.knocked_out.connect(_on_ko)
 	f.landed_hit.connect(_on_hit)
 	f.quake.connect(func(amount: float): shake = max(shake, amount))
@@ -873,7 +924,8 @@ func _open_help() -> void:
 
 func _process_help() -> void:
 	if _pressed("p1_left") or _pressed("p1_right") or _pressed("p2_left") or _pressed("p2_right"):
-		_help_page = 1 - _help_page
+		var step := 1 if (_pressed("p1_right") or _pressed("p2_right")) else -1
+		_help_page = (_help_page + step + HELP_PAGES) % HELP_PAGES
 		Sound.sfx("whoosh", -10.0)
 	elif _pressed("p1_kick") or _pressed("p1_punch") or _pressed("start"):
 		_help_open = false
@@ -883,11 +935,11 @@ func _process_help() -> void:
 func _draw_help(font: Font) -> void:
 	hud.draw_rect(Rect2(0, 0, 1280, 720), Color(0.02, 0.01, 0.05, 0.98))
 	_neon(font, Vector2(0, 80), "HOW TO PLAY", 56, Color(1, 0.3, 0.8))
-	var tabs: Array[String] = ["CONTROLS", "MOVES"]
-	for i in 2:
+	var tabs: Array[String] = ["CONTROLS", "MOVES", "FIGHTERS"]
+	for i in HELP_PAGES:
 		var col := Color(1, 0.85, 0.3) if i == _help_page else Color(1, 1, 1, 0.35)
-		hud.draw_string(font, Vector2(340 + i * 360, 130), tabs[i], HORIZONTAL_ALIGNMENT_CENTER, 240, 26, col)
-	hud.draw_line(Vector2(340 + _help_page * 360, 140), Vector2(580 + _help_page * 360, 140), Color(1, 0.85, 0.3), 3.0)
+		hud.draw_string(font, Vector2(220 + i * 300, 130), tabs[i], HORIZONTAL_ALIGNMENT_CENTER, 240, 26, col)
+	hud.draw_line(Vector2(220 + _help_page * 300, 140), Vector2(460 + _help_page * 300, 140), Color(1, 0.85, 0.3), 3.0)
 	if _help_page == 0:
 		var cols: Array[float] = [90.0, 470.0, 700.0, 930.0]
 		var heads: Array[String] = ["", "PLAYER 1", "PLAYER 2", "JOYPAD"]
@@ -900,15 +952,31 @@ func _draw_help(font: Font) -> void:
 			for c in 4:
 				hud.draw_string(font, Vector2(cols[c], y), HELP_CONTROLS[r][c], HORIZONTAL_ALIGNMENT_LEFT,
 						-1, 24 if c == 0 else 22, Color.WHITE if c == 0 else Color(1, 0.9, 0.6))
-	else:
+	elif _help_page == 1:
 		for r in HELP_MOVES.size():
 			var y := 195.0 + r * 42.0
 			hud.draw_rect(Rect2(70, y - 30, 1140, 40), Color(1, 1, 1, 0.04 if r % 2 == 0 else 0.0))
 			hud.draw_string(font, Vector2(90, y), HELP_MOVES[r][0], HORIZONTAL_ALIGNMENT_LEFT, -1, 22, Color.WHITE)
 			hud.draw_string(font, Vector2(420, y), HELP_MOVES[r][1], HORIZONTAL_ALIGNMENT_LEFT, -1, 20,
 					Color(1, 0.9, 0.6))
-		var names := "Rustam:  Storm Fist  ·  Hurricane Kick  ·  Lightning Storm          Baba Sher:  Earthquake  ·  Avalanche  ·  Mountain Breaker"
-		hud.draw_string(font, Vector2(0, 668), names, HORIZONTAL_ALIGNMENT_CENTER, 1280, 17, Color(0.3, 0.9, 1.0))
+	else:
+		# every fighter's named moves, straight from the character data
+		var cols: Array[float] = [70.0, 300.0, 530.0, 760.0, 990.0]
+		var heads: Array[String] = ["FIGHTER", "SPECIAL", "KICK SPECIAL", "ULTRA", "THROW"]
+		for c in cols.size():
+			hud.draw_string(font, Vector2(cols[c], 180), heads[c], HORIZONTAL_ALIGNMENT_LEFT, -1, 18,
+					Color(0.3, 0.9, 1.0))
+		for r in Characters.ROSTER.size():
+			var id: String = Characters.ROSTER[r]
+			var d := Characters.get_def(id)
+			var y := 222.0 + r * 44.0
+			hud.draw_rect(Rect2(60, y - 28, 1160, 40), Color(1, 1, 1, 0.04 if r % 2 == 0 else 0.0))
+			var throw_name: String = str(Fighter.THROWS.get(id, {}).get("name", "-"))
+			var cells: Array = [str(d["name"]).split(" ")[0], d.get("special_name", "-"),
+					d.get("kick_special_name", "-"), d.get("ultra_name", "-"), throw_name]
+			for c in cells.size():
+				hud.draw_string(font, Vector2(cols[c], y), str(cells[c]), HORIZONTAL_ALIGNMENT_LEFT, 224,
+						20 if c == 0 else 17, Color.WHITE if c == 0 else Color(1, 0.9, 0.6))
 	hud.draw_string(font, Vector2(0, 706), "Left / Right: switch page      Punch or Kick: back",
 			HORIZONTAL_ALIGNMENT_CENTER, 1280, 16, Color(1, 1, 1, 0.55))
 
@@ -926,12 +994,17 @@ func _leader() -> Fighter:
 func _on_ko(loser: Fighter) -> void:
 	if phase == "fight":
 		_hitstop(0.35)
-		_end_round(loser.opponent, "K.O.")
+		# both down in the same moment: nobody takes the round
+		var other := loser.opponent
+		_end_round(other if other.health > 0 else null, "K.O.")
 
 
 func _end_round(winner: Fighter, why: String) -> void:
 	phase = "ko"
 	phase_time = 0.0
+	# shots and ultras still in the air can't land after the round is decided
+	p1.round_over = true
+	p2.round_over = true
 	p1.locked = true
 	p2.locked = true
 	_cues.clear()
@@ -1250,12 +1323,11 @@ func _draw_facts(font: Font, id: String, x: float, p: int) -> void:
 	hud.draw_rect(panel, Color(0.04, 0.03, 0.1, 0.9))
 	hud.draw_rect(panel, Color(col.r, col.g, col.b, 0.85), false, 3.0)
 	# fighter, full body, on the outer side of the card
-	var frames: SpriteFrames = _sprite_cache[id]["frames"]
-	var tex := frames.get_frame_texture("idle", 0)
+	var tex: Texture2D = _cards[id]["card"]
 	var body_x := x + 8.0 if p == 1 else x + 380.0 - 138.0
 	if tex:
-		var anchor: Vector2 = _sprite_cache[id]["anchor"]
-		var bh: float = _sprite_cache[id]["body_height"]
+		var anchor: Vector2 = _cards[id]["anchor"]
+		var bh: float = _cards[id]["body_height"]
 		var src := Rect2(anchor.x - bh * 0.6, anchor.y - bh * 1.08, bh * 1.2, bh * 1.12)
 		var sc: float = 200.0 / src.size.y
 		var size := src.size * sc
@@ -1437,6 +1509,7 @@ func _process_map() -> void:
 		phase = "versus"
 		phase_time = 0.0
 		_cues.clear()
+		_prefetch_fighters([_id(1), _id(2)])
 		Sound.music_volume(-18.0)
 	elif _pressed("p1_kick"):
 		_enter_title()
@@ -1591,8 +1664,7 @@ func _portrait(id: String, kind: String, r: Rect2, mirror: bool, tint := Color.W
 	var tex: Texture2D = _portraits.get(id, {}).get(kind)
 	if tex == null:
 		# fall back to the idle sprite if the close-up is missing
-		var frames: SpriteFrames = _sprite_cache[id]["frames"]
-		tex = frames.get_frame_texture("idle", 0)
+		tex = _cards[id]["card"]
 	if tex == null:
 		return
 	var ts := tex.get_size()

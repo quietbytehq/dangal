@@ -103,3 +103,8 @@ for mv, ps in data.items():
 
 json.dump(meta, open(f"{OUT}/{PREFIX}_sprites.json", "w"), indent=2)
 print("cell", cw, ch, "anchor", anchor, "body_height", body_h, "box", box)
+
+# cut the empty space out of every frame (the game reads the trimmed format)
+import subprocess
+subprocess.run([sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)), "trim_sheets.py"),
+                OUT, PREFIX], check=True)

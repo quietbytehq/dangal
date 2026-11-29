@@ -38,8 +38,8 @@ Recommends: libpulse0 | libasound2t64 | libasound2
 Maintainer: Quiet Byte <quietbyte.2026@gmail.com>
 Homepage: https://github.com/quietbytehq/dangal
 Description: Dangal - 2D arcade fighting game
- Rustam of Karachi vs Baba Sher of Hunza. Two fighters, two animated stages,
- specials, ultras, full voice acting and breakable stage props.
+ Ten fighters from around the world, each with an animated home stage,
+ specials, ultras, throws, an arcade world map and breakable stage props.
  Keyboard and joypad.
 CTL
 dpkg-deb --root-owner-group --build "$D" "$OUT/dangal_${VER}_amd64.deb"
@@ -59,7 +59,9 @@ cp "$P/dangal.desktop" "$A/"
 cp "$P/dangal.png" "$A/dangal.png"
 cp "$P/dangal.png" "$A/.DirIcon"
 TOOL="$WORK/appimagetool"
-curl -fsSL -o "$TOOL" https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage
+# a fixed release, checked against its known checksum before it runs
+curl -fsSL -o "$TOOL" https://github.com/AppImage/appimagetool/releases/download/1.9.1/appimagetool-x86_64.AppImage
+echo "ed4ce84f0d9caff66f50bcca6ff6f35aae54ce8135408b3fa33abfc3cb384eb0  $TOOL" | sha256sum -c -
 chmod +x "$TOOL"
 ARCH=x86_64 APPIMAGE_EXTRACT_AND_RUN=1 "$TOOL" --no-appstream "$A" "$OUT/Dangal-${VER}-x86_64.AppImage"
 
