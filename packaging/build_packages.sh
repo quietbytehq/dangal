@@ -62,8 +62,12 @@ TOOL="$WORK/appimagetool"
 # a fixed release, checked against its known checksum before it runs
 curl -fsSL -o "$TOOL" https://github.com/AppImage/appimagetool/releases/download/1.9.1/appimagetool-x86_64.AppImage
 echo "ed4ce84f0d9caff66f50bcca6ff6f35aae54ce8135408b3fa33abfc3cb384eb0  $TOOL" | sha256sum -c -
+# the AppImage runtime too (appimagetool would otherwise fetch the latest one)
+RUNTIME="$WORK/runtime-x86_64"
+curl -fsSL -o "$RUNTIME" https://github.com/AppImage/type2-runtime/releases/download/20251108/runtime-x86_64
+echo "2fca8b443c92510f1483a883f60061ad09b46b978b2631c807cd873a47ec260d  $RUNTIME" | sha256sum -c -
 chmod +x "$TOOL"
-ARCH=x86_64 APPIMAGE_EXTRACT_AND_RUN=1 "$TOOL" --no-appstream "$A" "$OUT/Dangal-${VER}-x86_64.AppImage"
+ARCH=x86_64 APPIMAGE_EXTRACT_AND_RUN=1 "$TOOL" --no-appstream --runtime-file "$RUNTIME" "$A" "$OUT/Dangal-${VER}-x86_64.AppImage"
 
 # ---------- Windows installer
 cp "$P/dangal.ico" "$P/installer.nsi" "$WORK/"

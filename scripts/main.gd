@@ -972,7 +972,11 @@ func _draw_help(font: Font) -> void:
 			var y := 222.0 + r * 44.0
 			hud.draw_rect(Rect2(60, y - 28, 1160, 40), Color(1, 1, 1, 0.04 if r % 2 == 0 else 0.0))
 			var throw_name: String = str(Fighter.THROWS.get(id, {}).get("name", "-"))
-			var cells: Array = [str(d["name"]).split(" ")[0], d.get("special_name", "-"),
+			# first name only, unless it's a title like BABA (then BABA SHER)
+			var words: PackedStringArray = str(d["name"]).split(" ")
+			var short_name: String = words[0] if words[0].length() > 4 or words.size() == 1 \
+					else words[0] + " " + words[1]
+			var cells: Array = [short_name, d.get("special_name", "-"),
 					d.get("kick_special_name", "-"), d.get("ultra_name", "-"), throw_name]
 			for c in cells.size():
 				hud.draw_string(font, Vector2(cols[c], y), str(cells[c]), HORIZONTAL_ALIGNMENT_LEFT, 224,
