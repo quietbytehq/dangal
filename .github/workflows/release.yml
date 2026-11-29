@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Existing release tag to attach the builds to (e.g. v0.1.0). Leave empty for a test build."
+        description: "Release tag to publish (e.g. v0.8.0); created on the built commit if it doesn't exist. Leave empty for a test build."
         required: false
         default: ""
 
@@ -110,11 +110,28 @@ jobs:
           name: dangal-windows
           path: dist/*-Setup.exe
 
+      - name: Release notes
+        id: notes
+        if: startsWith(github.ref, 'refs/tags/') || github.event.inputs.tag != ''
+        env:
+          TAG: ${{ github.event.inputs.tag || github.ref_name }}
+        run: |
+          # release_notes/<tag>.md: first line "# <title>", the rest is the body
+          f="release_notes/$TAG.md"
+          if [ -f "$f" ]; then
+            title=$(head -1 "$f" | sed 's/^# *//'); tail -n +2 "$f" > release_body.md
+          else
+            title="Dangal $TAG"; : > release_body.md
+          fi
+          echo "title=$title" >> "$GITHUB_OUTPUT"
+
       - name: Publish release
         if: startsWith(github.ref, 'refs/tags/') || github.event.inputs.tag != ''
         uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65  # v2.6.2
         with:
           tag_name: ${{ github.event.inputs.tag || github.ref_name }}
+          name: ${{ steps.notes.outputs.title }}
+          body_path: release_body.md
           files: |
             dist/*.AppImage
             dist/*.deb
