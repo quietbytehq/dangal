@@ -11,6 +11,10 @@ P="$ROOT/packaging"
 mkdir -p "$OUT"
 WORK="$(mktemp -d)"
 
+# the Windows program carries its own version number (export_presets.cfg): stop if it was not bumped
+grep -q "application/file_version=\"$VER.0\"" "$ROOT/export_presets.cfg" || {
+  echo "export_presets.cfg still has an old application/file_version: set it to $VER.0" >&2; exit 1; }
+
 # ---------- .deb
 D="$WORK/deb"
 mkdir -p "$D/DEBIAN" "$D/opt/dangal" "$D/usr/bin" "$D/usr/share/applications" \

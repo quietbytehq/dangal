@@ -4,7 +4,7 @@ config_version=5
 [application]
 
 config/name="Dangal"
-config/version="0.8.0"
+config/version="0.8.1"
 config/description="Dangal — a 2D arcade fighting game by QuietByte"
 config/icon="res://icon.png"
 run/main_scene="res://scenes/main.tscn"
@@ -28,11 +28,15 @@ common/physics_interpolation=true
 
 [rendering]
 
+; A 2D game needs none of the Vulkan renderer: the OpenGL one starts faster, uses less
+; memory and runs on older machines (and it is the one the build's screenshot tests use).
+renderer/rendering_method="gl_compatibility"
+renderer/rendering_method.mobile="gl_compatibility"
 textures/canvas_textures/default_texture_filter=1
 
 [importer_defaults]
 
 texture={
 "compress/mode": 1,
-"compress/lossy_quality": 0.9
+"compress/lossy_quality": 0.85
 }

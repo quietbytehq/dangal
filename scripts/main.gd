@@ -50,8 +50,18 @@ const STAGES := [
 ]
 const LEVELS := ["EASY", "NORMAL", "HARD"]
 const TITLE_ITEMS := ["ARCADE", "VERSUS", "OPTIONS", "HOW TO PLAY", "QUIT"]
-const TITLE_HINTS := {"ARCADE": "fight the CPU", "VERSUS": "two players"}
-const OPTION_ITEMS := ["CPU LEVEL", "BACK"]
+const TITLE_HINTS := {"ARCADE": "Travel the world and beat every fighter", "VERSUS": "Two players, head to head",
+		"OPTIONS": "CPU level, display and sound", "HOW TO PLAY": "Controls and every fighter's moves",
+		"QUIT": "Leave the game"}
+const OPTION_ITEMS := ["CPU LEVEL", "DISPLAY", "MUSIC", "SOUND", "BACK"]
+const OPTION_HINTS := {"CPU LEVEL": "How hard the computer fights", "DISPLAY": "F11 switches at any time",
+		"MUSIC": "Music volume", "SOUND": "Voices, hits and crowd volume", "BACK": "Return to the menu"}
+const SETTINGS_PATH := "user://settings.cfg"
+## Screens that show the stage; on every other screen the HUD covers it completely.
+const STAGE_PHASES := ["stage", "intro", "fight", "ko"]
+## Menu colours: gold on near-black, with an ember-red highlight (matches the logo).
+const GOLD := Color(1.0, 0.82, 0.32)
+const INK := Color(0.03, 0.02, 0.04)
 const PAUSE_ITEMS := ["RESUME", "HOW TO PLAY", "CHARACTER SELECT", "TITLE SCREEN"]
 
 ## How to Play: [action, player 1 keys, player 2 keys, joypad]
@@ -97,19 +107,22 @@ var bg_video: VideoStreamPlayer
 ## Crowd noise of the current stage, played under the music during a match
 var _crowd: AudioStreamPlayer
 var ambience: Ambience
-var title_show: TitleShow
-var _icon_tex: Texture2D
 ## Title screen: one action shot per fighter (assets/title/<id>.jpg) and the logo
-var _slides: Array[Texture2D] = []
-var _slide_names: Array[String] = []
+var _slides: Array[String] = []
 var _slide_ids: Array[String] = []
+## Big pictures (title shots, close-ups) are loaded when first drawn and only the
+## few most recently used stay in memory: path -> texture, path -> last frame used.
+var _art := {}
+var _art_used := {}
+const ART_KEEP := 6
 ## Country flag per fighter (assets/flags/<code>.png)
 var _flags := {}
 var _logo_tex: Texture2D
 ## Speech bubbles over fighters during a match: [{"f": Fighter, "text": String, "until": float}]
 var _bubbles: Array = []
 var _match_time := 0.0
-var _portraits := {}
+## Small square face per fighter for the select grid (tools/make_faces.py)
+var _faces := {}
 var _ultra_user: Fighter
 var _ultra_t := -1.0
 var _champ: Fighter
@@ -127,6 +140,19 @@ var _opt_idx := 0
 ## Menu font (Rajdhani, SIL OFL); falls back to the engine font
 var _ui_font: Font
 var _ui_bold: Font
+## Display face for menus and name plates (Barlow Condensed Bold Italic, SIL OFL)
+var _disp_font: Font
+## The bold UI face with wider letter spacing, for small capital labels
+var _caps_font: FontVariation
+## Soft shading for the title screen: dark at the left / right / bottom, and the menu highlight bar
+var _shade_left: GradientTexture2D
+var _shade_down: GradientTexture2D
+var _bar_tex: GradientTexture2D
+var _cap_box: StyleBoxFlat
+var _bubble_box: StyleBoxFlat
+var fullscreen := false
+var vol_music := 10      # 0..10
+var vol_sound := 10      # 0..10
 var _pause_idx := 0
 var _cues := {}
 var _round_winner: Fighter
@@ -134,9 +160,6 @@ var _round_winner: Fighter
 var _sprite_cache := {}
 ## Light per-fighter data for menus: first idle frame, feet anchor, body height.
 var _cards := {}
-## Fighters whose sheets were requested from the background loader.
-var _prefetched: Array = []
-var _stage_tex := {}
 var _combo := {1: [0, 0.0], 2: [0, 0.0]}   # player -> [hits, time left on screen]
 var _hitstop_token := 0
 
@@ -183,14 +206,30 @@ func _ready() -> void:
 	# code-drawn life on top of the background: kites, birds, petals, lights
 	ambience = Ambience.new()
 	world.add_child(ambience)
-	_icon_tex = load("res://icon.png") if ResourceLoader.exists("res://icon.png") else null
-	for st in STAGES:
-		var path: String = st["image"]
-		_stage_tex[path] = load(path) if ResourceLoader.exists(path) else null
+	_crowd.bus = "SFX"
+	bg_video.bus = "SFX"
 	_set_stage(0)
 
 	_ui_font = load("res://assets/fonts/rajdhani-latin-600-normal.woff2") if ResourceLoader.exists("res://assets/fonts/rajdhani-latin-600-normal.woff2") else ThemeDB.fallback_font
 	_ui_bold = load("res://assets/fonts/rajdhani-latin-700-normal.woff2") if ResourceLoader.exists("res://assets/fonts/rajdhani-latin-700-normal.woff2") else _ui_font
+	_disp_font = load("res://assets/fonts/barlow-condensed-latin-700-italic.woff2") if ResourceLoader.exists("res://assets/fonts/barlow-condensed-latin-700-italic.woff2") else _ui_bold
+	# the menu fonts only hold Latin letters: anything else falls back to the engine font
+	for f in [_ui_font, _ui_bold, _disp_font]:
+		if f is FontFile and f != ThemeDB.fallback_font:
+			(f as FontFile).fallbacks = [ThemeDB.fallback_font]
+	_caps_font = FontVariation.new()
+	_caps_font.base_font = _ui_bold
+	_caps_font.spacing_glyph = 3
+	_shade_left = _gradient([0.0, 0.42, 1.0], [Color(INK, 0.96), Color(INK, 0.82), Color(INK, 0.0)], Vector2(1, 0))
+	_shade_down = _gradient([0.0, 1.0], [Color(INK, 0.0), Color(INK, 0.95)], Vector2(0, 1))
+	_bar_tex = _gradient([0.0, 0.45, 1.0], [Color(0.86, 0.14, 0.05, 0.92), Color(1.0, 0.42, 0.1, 0.5),
+			Color(1.0, 0.5, 0.1, 0.0)], Vector2(1, 0))
+	_cap_box = StyleBoxFlat.new()
+	_cap_box.bg_color = Color(1, 1, 1, 0.10)
+	_cap_box.border_color = Color(1, 1, 1, 0.5)
+	_cap_box.set_border_width_all(1)
+	_cap_box.set_corner_radius_all(4)
+	_bubble_box = StyleBoxFlat.new()
 	_map_tex = load("res://assets/map/world.png") if ResourceLoader.exists("res://assets/map/world.png") else null
 	_logo_tex = load("res://assets/title/logo.png") if ResourceLoader.exists("res://assets/title/logo.png") else null
 	# newest fighter first, so a new character greets the player
@@ -199,20 +238,16 @@ func _ready() -> void:
 	for id in ids:
 		var sp := "res://assets/title/%s.jpg" % id
 		if ResourceLoader.exists(sp):
-			_slides.append(load(sp))
-			var d := Characters.get_def(id)
+			_slides.append(sp)
 			_slide_ids.append(id)
-			_slide_names.append("%s  ·  %s" % [d["name"], d.get("country", d.get("from", ""))])
 	for id in Characters.ROSTER:
 		var fp := "res://assets/flags/%s.png" % Characters.get_def(id).get("flag", "")
 		_flags[id] = load(fp) if ResourceLoader.exists(fp) else null
 	for id in Characters.ROSTER:
 		var def := Characters.get_def(id)
 		_cards[id] = SpriteLibrary.load_card(def["sprites"], def["json"])
-		_portraits[id] = {}
-		for kind in ["callout", "win", "beaten"]:
-			var path := "res://assets/portraits/%s_%s.jpg" % [id, kind]
-			_portraits[id][kind] = load(path) if ResourceLoader.exists(path) else null
+		var face := "res://assets/portraits/%s_face.jpg" % id
+		_faces[id] = load(face) if ResourceLoader.exists(face) else null
 
 	var layer := CanvasLayer.new()
 	add_child(layer)
@@ -230,12 +265,95 @@ func _ready() -> void:
 	_fps_label.visible = false
 	layer.add_child(_fps_label)
 
+	_load_settings()
 	if "--smoke" in OS.get_cmdline_user_args():
 		_smoke_test()
 	elif "--shots" in OS.get_cmdline_user_args():
 		_shots()
 	else:
 		_enter_title()
+
+
+## A two- or three-stop gradient as a texture, running along `dir` ((1,0) across, (0,1) down).
+func _gradient(offsets: Array, colors: Array, dir: Vector2) -> GradientTexture2D:
+	var g := Gradient.new()
+	g.offsets = PackedFloat32Array(offsets)
+	g.colors = PackedColorArray(colors)
+	var tex := GradientTexture2D.new()
+	tex.gradient = g
+	tex.width = 256 if dir.x > 0 else 4
+	tex.height = 256 if dir.y > 0 else 4
+	tex.fill_from = Vector2.ZERO
+	tex.fill_to = dir
+	return tex
+
+
+## A big picture by path, loaded on first use. Only the ART_KEEP most recently drawn stay loaded.
+func _art_tex(path: String) -> Texture2D:
+	_art_used[path] = Engine.get_frames_drawn()
+	if _art.has(path):
+		return _art[path]
+	var tex: Texture2D = load(path) if ResourceLoader.exists(path) else null
+	_art[path] = tex
+	while _art.size() > ART_KEEP:
+		var oldest := ""
+		for k in _art:
+			if oldest == "" or int(_art_used[k]) < int(_art_used[oldest]):
+				oldest = k
+		_art.erase(oldest)
+		_art_used.erase(oldest)
+	return tex
+
+
+## A fighter's close-up: kind is "callout", "win" or "beaten".
+func _portrait_tex(id: String, kind: String) -> Texture2D:
+	return _art_tex("res://assets/portraits/%s_%s.jpg" % [id, kind])
+
+
+# ---------------------------------------------------------------- settings
+
+## Options are kept between runs in a small text file in the game's own user folder.
+func _load_settings() -> void:
+	var cf := ConfigFile.new()
+	if cf.load(SETTINGS_PATH) == OK:
+		cpu_level = _cfg_int(cf, "cpu_level", cpu_level, 0, LEVELS.size() - 1)
+		vol_music = _cfg_int(cf, "music", vol_music, 0, 10)
+		vol_sound = _cfg_int(cf, "sound", vol_sound, 0, 10)
+		fullscreen = _cfg_int(cf, "fullscreen", 0, 0, 1) == 1
+	_apply_settings()
+
+
+## One whole number from the settings file, ignored unless it really is a number in range.
+func _cfg_int(cf: ConfigFile, key: String, fallback: int, lo: int, hi: int) -> int:
+	var v: Variant = cf.get_value("options", key, fallback)
+	if typeof(v) != TYPE_INT and typeof(v) != TYPE_FLOAT and typeof(v) != TYPE_BOOL:
+		return fallback
+	return clampi(int(v), lo, hi)
+
+
+func _save_settings() -> void:
+	var cf := ConfigFile.new()
+	cf.set_value("options", "cpu_level", cpu_level)
+	cf.set_value("options", "music", vol_music)
+	cf.set_value("options", "sound", vol_sound)
+	cf.set_value("options", "fullscreen", 1 if fullscreen else 0)
+	cf.save(SETTINGS_PATH)
+
+
+func _apply_settings() -> void:
+	Sound.set_levels(vol_music, vol_sound)
+	if DisplayServer.get_name() == "headless" or "--shots" in OS.get_cmdline_user_args():
+		return
+	var want := DisplayServer.WINDOW_MODE_FULLSCREEN if fullscreen else DisplayServer.WINDOW_MODE_WINDOWED
+	if DisplayServer.window_get_mode() != want and \
+			not (not fullscreen and DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_MAXIMIZED):
+		DisplayServer.window_set_mode(want)
+
+
+func _toggle_fullscreen() -> void:
+	fullscreen = not fullscreen
+	_apply_settings()
+	_save_settings()
 
 
 ## CI self-test: CPU vs CPU on every stage for a few seconds each, then quit.
@@ -272,6 +390,13 @@ func _smoke_test() -> void:
 	get_tree().quit()
 
 
+## Memory in use right now, for the build log.
+func _mem_report(label: String) -> void:
+	print("MEM %s: %d MB static, %d MB textures" % [label,
+			Performance.get_monitor(Performance.MEMORY_STATIC) / 1048576,
+			Performance.get_monitor(Performance.RENDER_TEXTURE_MEM_USED) / 1048576])
+
+
 ## CI screenshot tour (needs a real renderer, e.g. under xvfb): plays the real flow
 ## CPU vs CPU and saves PNGs to the folder given after --shots.
 func _shots() -> void:
@@ -289,6 +414,7 @@ func _shots() -> void:
 		await get_tree().create_timer(sec, true, false, true).timeout
 	await wait.call(1.0)
 	await snap.call("title")
+	_mem_report("title")
 	await wait.call(1.6)
 	await snap.call("title_b")
 	await wait.call(1.3)
@@ -313,6 +439,10 @@ func _shots() -> void:
 	p2_cpu = true
 	await wait.call(0.5)
 	await snap.call("select")
+	_set_stage(5)
+	phase = "stage"
+	await wait.call(0.4)
+	await snap.call("stage_select")
 	# arcade world map, mid-flight, with one fighter already beaten
 	_arcade = true
 	_ladder.assign(Characters.ROSTER.filter(func(x): return x != _id(1)))
@@ -339,11 +469,18 @@ func _shots() -> void:
 		_cues.clear()
 		await wait.call(0.8)
 		await snap.call("s%d_versus" % st)
+		if st == 0:
+			_mem_report("before match")
 		_start_match()
+		if st == 0:
+			await wait.call(0.3)
+			_mem_report("match loaded")
 		p1.cpu = true
 		p1.cpu_level = 2
 		await wait.call(2.0)
 		await snap.call("s%d_intro_b" % st)
+		if st == 0:
+			_mem_report("fight")
 		await wait.call(1.2)
 		# scripted throw: player 1 grabs player 2 and slams him his own way
 		p1.locked = true
@@ -385,6 +522,12 @@ func _shots() -> void:
 			if k == 1:
 				p1.meter = 100.0
 			await snap.call("s%d_fight_%d" % [st, k])
+			if st == 0 and k == 0:
+				_mem_report("mid-fight")
+				_set_paused(true)
+				await wait.call(0.2)
+				await snap.call("pause")
+				_set_paused(false)
 			await wait.call(1.0)
 		# finish the match: player 1 already has a round, knock player 2 out
 		wins[1] = WINS_NEEDED - 1
@@ -404,9 +547,8 @@ func _shots() -> void:
 
 func _set_stage(i: int) -> void:
 	stage_idx = i
-	var tex: Texture2D = _stage_tex.get(STAGES[i]["image"])
-	if tex == null:
-		tex = _stage_tex.get(STAGES[0]["image"])
+	var path: String = STAGES[i]["image"]
+	var tex: Texture2D = load(path) if ResourceLoader.exists(path) else null
 	bg.texture = tex
 	if tex:
 		bg.scale = Vector2(1280.0, 720.0) / tex.get_size()
@@ -434,6 +576,8 @@ func _crowd_start() -> void:
 
 
 func _pressed(action: String) -> bool:
+	if action == "start" and Input.is_key_pressed(KEY_ALT):
+		return false      # Alt+Enter is the full-screen switch
 	return Input.is_action_just_pressed(action)
 
 
@@ -445,17 +589,9 @@ func _enter_title() -> void:
 	phase_time = 0.0
 	_menu_idx = 0
 	_options_open = false
-	_set_stage(randi() % STAGES.size())
+	_keep_fighters([])
 	# attract mode: a slideshow of the fighters' action shots (drawn in _draw_title)
-	if _slides.is_empty():
-		title_show = TitleShow.new()
-		world.add_child(title_show)
-		title_show.setup(_fighter_data(Characters.ROSTER[0]), _fighter_data(Characters.ROSTER[1]))
-		title_show.impact.connect(func(amount: float): shake = max(shake, amount))
-	if ResourceLoader.exists("res://assets/audio/music/title.ogg"):
-		Sound.play_music("title")
-	else:
-		Sound.play_music(STAGES[stage_idx]["music"])
+	Sound.play_music("title")
 	Sound.music_volume(-12.0)
 
 
@@ -495,27 +631,41 @@ func _process_title() -> void:
 
 
 func _process_options() -> void:
-	if _pressed("p1_kick") or _pressed("ui_cancel"):
-		_options_open = false
-		Sound.sfx("whoosh", -12.0)
+	if _pressed("p1_kick") or _pressed("back"):
+		_close_options()
 		return
+	var item: String = OPTION_ITEMS[_opt_idx]
+	var step := int(_pressed("p1_right") or _pressed("p2_right")) - int(_pressed("p1_left") or _pressed("p2_left"))
 	if _pressed("p1_up") or _pressed("p2_up"):
 		_opt_idx = (_opt_idx - 1 + OPTION_ITEMS.size()) % OPTION_ITEMS.size()
 		Sound.sfx("whoosh", -12.0)
 	elif _pressed("p1_down") or _pressed("p2_down"):
 		_opt_idx = (_opt_idx + 1) % OPTION_ITEMS.size()
 		Sound.sfx("whoosh", -12.0)
-	elif OPTION_ITEMS[_opt_idx] == "CPU LEVEL" and (_pressed("p1_left") or _pressed("p1_right")):
-		cpu_level = (cpu_level + (1 if _pressed("p1_right") else -1) + LEVELS.size()) % LEVELS.size()
-		Sound.sfx("block", -6.0)
-	elif _pressed("p1_punch") or _pressed("start"):
-		match OPTION_ITEMS[_opt_idx]:
+	elif item == "BACK" and (_pressed("p1_punch") or _pressed("start")):
+		_close_options()
+	elif step != 0 or _pressed("p1_punch") or _pressed("start"):
+		# Punch / Enter steps forward and wraps round, Left / Right step either way
+		var wrap := step == 0
+		if wrap:
+			step = 1
+		match item:
 			"CPU LEVEL":
-				cpu_level = (cpu_level + 1) % LEVELS.size()
-				Sound.sfx("block", -6.0)
-			"BACK":
-				_options_open = false
-				Sound.sfx("whoosh", -12.0)
+				cpu_level = (cpu_level + step + LEVELS.size()) % LEVELS.size()
+			"DISPLAY":
+				fullscreen = not fullscreen
+			"MUSIC":
+				vol_music = (vol_music + 1) % 11 if wrap else clampi(vol_music + step, 0, 10)
+			"SOUND":
+				vol_sound = (vol_sound + 1) % 11 if wrap else clampi(vol_sound + step, 0, 10)
+		_apply_settings()
+		Sound.sfx("block", -6.0)
+
+
+func _close_options() -> void:
+	_options_open = false
+	_save_settings()
+	Sound.sfx("whoosh", -12.0)
 
 
 # ---------------------------------------------------------------- character select
@@ -523,9 +673,6 @@ func _process_options() -> void:
 func _clear_match() -> void:
 	_set_paused(false)
 	_crowd.stop()
-	if title_show:
-		title_show.queue_free()
-		title_show = null
 	_ultra_t = -1.0
 	_ultra_user = null
 	_champ = null
@@ -535,7 +682,7 @@ func _clear_match() -> void:
 	p1 = null
 	p2 = null
 	for n in world.get_children():
-		if n is Fireball or n is Prop or n is PropPiece:
+		if n is Fireball or n is UltraFx or n is Vfx or n is Prop or n is PropPiece:
 			n.queue_free()
 	banner = ""
 	winner_text = ""
@@ -557,7 +704,7 @@ func _select_input(p: int) -> void:
 		if _pressed("p%d_kick" % p):
 			_locked_in[p] = false     # kick = back out
 		return
-	if p == 1 and not _locked_in[2] and _pressed("p1_kick"):
+	if p == 1 and not _locked_in[2] and (_pressed("p1_kick") or _pressed("back")):
 		_enter_title()
 		return
 	var n := Characters.ROSTER.size()
@@ -627,7 +774,7 @@ func _process_stage() -> void:
 		var dir := 1 if _pressed("p1_right") else -1
 		_set_stage((stage_idx + dir + STAGES.size()) % STAGES.size())
 		Sound.sfx("whoosh", -10.0)
-	elif _pressed("p1_kick"):
+	elif _pressed("p1_kick") or _pressed("back"):
 		_locked_in[1] = false
 		_locked_in[2] = false
 		phase = "select"
@@ -689,16 +836,14 @@ func _fighter_data(id: String) -> Dictionary:
 
 
 ## Start loading these fighters' sheets on background threads, so the match starts
-## without a pause. load() later picks up the finished (or still loading) result.
+## without a pause. The loader collects them when the fighters are built.
 func _prefetch_fighters(ids: Array) -> void:
 	for id in ids:
-		if _sprite_cache.has(id) or _prefetched.has(id):
+		if _sprite_cache.has(id):
 			continue
-		_prefetched.append(id)
 		var def := Characters.get_def(id)
 		for path in SpriteLibrary.sheet_paths(def["sprites"], def["json"]):
-			if ResourceLoader.load_threaded_get_status(path) == ResourceLoader.THREAD_LOAD_INVALID_RESOURCE:
-				ResourceLoader.load_threaded_request(path)
+			SpriteLibrary.request(path)
 
 
 ## Let go of every fighter's sprites except these, so only one match is ever in memory.
@@ -706,14 +851,11 @@ func _keep_fighters(ids: Array) -> void:
 	for id in _sprite_cache.keys():
 		if not id in ids:
 			_sprite_cache.erase(id)
-	# collect and drop background loads for fighters that were picked and then changed
-	for id in _prefetched:
-		if not id in ids:
-			var def := Characters.get_def(id)
-			for path in SpriteLibrary.sheet_paths(def["sprites"], def["json"]):
-				if ResourceLoader.load_threaded_get_status(path) != ResourceLoader.THREAD_LOAD_INVALID_RESOURCE:
-					ResourceLoader.load_threaded_get(path)
-	_prefetched.clear()
+	# and of background loads for fighters that were picked and then changed
+	var dirs: Array = []
+	for id in ids:
+		dirs.append(Characters.get_def(id)["sprites"])
+	SpriteLibrary.flush_requests(dirs)
 
 
 func _spawn(p: int, id: String, tint: Color, pitch: float) -> Fighter:
@@ -733,7 +875,7 @@ func _spawn(p: int, id: String, tint: Color, pitch: float) -> Fighter:
 
 func _start_round() -> void:
 	for n in world.get_children():
-		if n is Fireball or n is Prop or n is PropPiece:
+		if n is Fireball or n is UltraFx or n is Prop or n is PropPiece:
 			n.queue_free()
 	for spec in STAGES[stage_idx].get("props", []):
 		var prop := Prop.new()
@@ -807,6 +949,9 @@ func _process(delta: float) -> void:
 				phase = "fight"
 				p1.locked = false
 				p2.locked = false
+				# the entrance clip is not needed again until the next match
+				p1.release_clip("intro")
+				p2.release_clip("intro")
 		"fight":
 			if _ultra_t >= 0.0:
 				_process_ultra_cutin(real)
@@ -818,6 +963,10 @@ func _process(delta: float) -> void:
 			var match_over: bool = wins[1] >= WINS_NEEDED or wins[2] >= WINS_NEEDED
 			if _round_winner and _cue("celebrate", 1.0):
 				_round_winner.celebrate()
+			if match_over and _cue("next", 2.0):
+				# a rematch or the next arcade fight opens with the entrance again
+				p1.prepare_clip("intro")
+				p2.prepare_clip("intro")
 			if match_over and _round_winner and _cue("result", 2.6):
 				banner = _result_text(_round_winner)
 				winner_text = ""
@@ -854,6 +1003,13 @@ func _process(delta: float) -> void:
 	for p in [1, 2]:
 		_combo[p][1] = max(float(_combo[p][1]) - real, 0.0)
 
+	# the stage (and its video) only runs on the screens that show it
+	var stage_on := phase in STAGE_PHASES
+	if world.visible != stage_on:
+		world.visible = stage_on
+		bg_video.paused = not stage_on
+		ambience.set_process(stage_on)
+
 	shake = max(shake - real * 30.0, 0.0)
 	world.position = Vector2(randf_range(-shake, shake), randf_range(-shake, shake))
 	if _fps_label.visible:
@@ -866,7 +1022,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if event.physical_keycode == KEY_F3:
 		_fps_label.visible = not _fps_label.visible
-	elif event.physical_keycode == KEY_F2:
+	elif event.physical_keycode == KEY_F11 or (event.physical_keycode == KEY_ENTER and event.alt_pressed):
+		_toggle_fullscreen()
+	elif event.physical_keycode == KEY_F2 and not _arcade:
 		p2_cpu = not p2_cpu
 		if p2:
 			p2.cpu = p2_cpu
@@ -927,19 +1085,20 @@ func _process_help() -> void:
 		var step := 1 if (_pressed("p1_right") or _pressed("p2_right")) else -1
 		_help_page = (_help_page + step + HELP_PAGES) % HELP_PAGES
 		Sound.sfx("whoosh", -10.0)
-	elif _pressed("p1_kick") or _pressed("p1_punch") or _pressed("start"):
+	elif _pressed("p1_kick") or _pressed("p1_punch") or _pressed("start") or _pressed("back"):
 		_help_open = false
 		Sound.sfx("block", -6.0)
 
 
 func _draw_help(font: Font) -> void:
-	hud.draw_rect(Rect2(0, 0, 1280, 720), Color(0.02, 0.01, 0.05, 0.98))
-	_neon(font, Vector2(0, 80), "HOW TO PLAY", 56, Color(1, 0.3, 0.8))
+	hud.draw_rect(Rect2(0, 0, 1280, 720), Color(0.02, 0.01, 0.05))
+	_heading(84, "HOW TO PLAY", 58)
 	var tabs: Array[String] = ["CONTROLS", "MOVES", "FIGHTERS"]
+	font = _ui_bold
 	for i in HELP_PAGES:
-		var col := Color(1, 0.85, 0.3) if i == _help_page else Color(1, 1, 1, 0.35)
-		hud.draw_string(font, Vector2(220 + i * 300, 130), tabs[i], HORIZONTAL_ALIGNMENT_CENTER, 240, 26, col)
-	hud.draw_line(Vector2(220 + _help_page * 300, 140), Vector2(460 + _help_page * 300, 140), Color(1, 0.85, 0.3), 3.0)
+		var col := GOLD if i == _help_page else Color(1, 1, 1, 0.4)
+		hud.draw_string(_caps_font, Vector2(220 + i * 300, 132), tabs[i], HORIZONTAL_ALIGNMENT_CENTER, 240, 20, col)
+	hud.draw_line(Vector2(250 + _help_page * 300, 144), Vector2(430 + _help_page * 300, 144), GOLD, 3.0)
 	if _help_page == 0:
 		var cols: Array[float] = [90.0, 470.0, 700.0, 930.0]
 		var heads: Array[String] = ["", "PLAYER 1", "PLAYER 2", "JOYPAD"]
@@ -981,8 +1140,7 @@ func _draw_help(font: Font) -> void:
 			for c in cells.size():
 				hud.draw_string(font, Vector2(cols[c], y), str(cells[c]), HORIZONTAL_ALIGNMENT_LEFT, 224,
 						20 if c == 0 else 17, Color.WHITE if c == 0 else Color(1, 0.9, 0.6))
-	hud.draw_string(font, Vector2(0, 706), "Left / Right: switch page      Punch or Kick: back",
-			HORIZONTAL_ALIGNMENT_CENTER, 1280, 16, Color(1, 1, 1, 0.55))
+	_key_hints(486, 704, [["A", "D"], "Switch page", ["K"], "or", ["ESC"], "Back"])
 
 
 # ---------------------------------------------------------------- hits, KO
@@ -1013,6 +1171,8 @@ func _end_round(winner: Fighter, why: String) -> void:
 	p2.locked = true
 	_cues.clear()
 	_round_winner = winner
+	if winner:
+		winner.prepare_clip("victory")
 	banner = why
 	if winner and winner.health == winner.max_health:
 		banner = "PERFECT!"
@@ -1162,134 +1322,159 @@ const SLIDE_FADE := 1.0
 
 
 func _draw_slide(i: int, age: float, alpha: float) -> void:
-	var tex := _slides[i % _slides.size()]
+	var tex := _art_tex(_slides[i % _slides.size()])
+	if tex == null:
+		return
 	# slow push-in while the slide is on screen
 	var z: float = 1.0 + 0.07 * clamp(age / (SLIDE_TIME + SLIDE_FADE), 0.0, 1.0)
 	var sz: Vector2 = Vector2(1280, 720) * z
 	hud.draw_texture_rect(tex, Rect2(Vector2(640, 360) - sz * 0.5, sz), false, Color(1, 1, 1, alpha))
 
 
-func _draw_title(font: Font) -> void:
+func _draw_title(_font: Font) -> void:
 	var t := phase_time
+	hud.draw_rect(Rect2(0, 0, 1280, 720), Color.BLACK)
+	var k := int(t / SLIDE_TIME)
+	var age := fmod(t, SLIDE_TIME)
 	if not _slides.is_empty():
-		hud.draw_rect(Rect2(0, 0, 1280, 720), Color.BLACK)
-		var k := int(t / SLIDE_TIME)
-		var age := fmod(t, SLIDE_TIME)
 		if k > 0 and age < SLIDE_FADE:
 			# dissolve from the previous shot into the new one
 			_draw_slide(k - 1, age + SLIDE_TIME, 1.0)
 			_draw_slide(k, age, age / SLIDE_FADE)
 		else:
 			_draw_slide(k, age, 1.0)
-		var name_a: float = clamp((age - 0.4) / 0.3, 0.0, 1.0) * clamp((SLIDE_TIME - age) / 0.3, 0.0, 1.0)
-		var cap: String = _slide_names[k % _slide_names.size()]
-		var cap_w := font.get_string_size(cap, HORIZONTAL_ALIGNMENT_LEFT, -1, 30).x
-		_outlined(font, Vector2(400, 690), cap, 30, Color(1, 0.9, 0.55, name_a))
-		_flag(_slide_ids[k % _slide_ids.size()], Rect2(1040 - cap_w * 0.5 - 88, 656, 72, 54), name_a)
-	# darken top and bottom
-	for i in 12:
-		var a := 0.06 * (12 - i)
-		hud.draw_rect(Rect2(0, i * 12, 1280, 12), Color(0.02, 0.0, 0.05, a))
-		hud.draw_rect(Rect2(0, 720 - (i + 1) * 12, 1280, 12), Color(0.02, 0.0, 0.05, a))
-	# left panel for the menu, slanted neon edge
-	var panel := PackedVector2Array([Vector2(0, 0), Vector2(600, 0), Vector2(470, 720), Vector2(0, 720)])
-	hud.draw_colored_polygon(panel, Color(0.03, 0.01, 0.08, 0.72))
-	hud.draw_line(Vector2(600, 0), Vector2(470, 720), Color(1, 0.3, 0.75, 0.9), 4.0)
-	hud.draw_line(Vector2(612, 0), Vector2(482, 720), Color(0.3, 0.9, 1.0, 0.5), 2.0)
+	# soft shading instead of a hard panel: dark on the left for the menu, darker towards the bottom
+	hud.draw_texture_rect(_shade_left, Rect2(0, 0, 860, 720), false)
+	hud.draw_texture_rect(_shade_down, Rect2(0, 420, 1280, 300), false)
 
-	# logo slams in, then pulses
-	var slam: float = clamp(t / 0.35, 0.0, 1.0)
-	var sc: float = lerp(2.6, 1.0, 1.0 - pow(1.0 - slam, 3.0)) + 0.025 * sin(t * 6.0) * float(slam >= 1.0)
+	# logo settles in once, then stays put
+	var intro: float = clamp(t / 0.45, 0.0, 1.0)
+	var settle := 1.0 - pow(1.0 - intro, 3.0)
+	var mid := 268.0
 	if _logo_tex:
 		var lsz := _logo_tex.get_size()
-		var w := 560.0 * sc
+		var w: float = 452.0 * lerpf(1.12, 1.0, settle)
 		var h := w * lsz.y / lsz.x
-		hud.draw_texture_rect(_logo_tex, Rect2(Vector2(300, 140) - Vector2(w, h) * 0.5, Vector2(w, h)),
-				false, Color(1, 1, 1, slam))
+		hud.draw_texture_rect(_logo_tex, Rect2(Vector2(mid, 132) - Vector2(w, h) * 0.5, Vector2(w, h)),
+				false, Color(1, 1, 1, intro))
 	else:
-		var logo_at := Vector2(335, 150)
-		hud.draw_set_transform(logo_at, -0.06, Vector2(sc, sc))
-		var fire: Array[Color] = [Color(1, 0.15, 0.05), Color(1, 0.45, 0.05), Color(1, 0.85, 0.2)]
-		for k2 in 3:
-			var o := Vector2(0, (2 - k2) * 4)
-			hud.draw_string(font, Vector2(-300, 70) + o, GAME_TITLE, HORIZONTAL_ALIGNMENT_CENTER, 600, 104,
-					Color(fire[k2].r, fire[k2].g, fire[k2].b, slam))
-		hud.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
-	if slam >= 1.0 and t < 0.6:
-		hud.draw_rect(Rect2(0, 0, 1280, 720), Color(1, 0.8, 0.5, (0.6 - t) * 1.5))
-	hud.draw_string(_ui_bold, Vector2(0, 286), "STREET FIGHTS  ·  AROUND THE WORLD", HORIZONTAL_ALIGNMENT_CENTER,
-			600, 22, Color(0.3, 0.9, 1.0, 0.95))
+		hud.draw_string(_disp_font, Vector2(mid - 220, 170), GAME_TITLE, HORIZONTAL_ALIGNMENT_CENTER, 440, 110,
+				Color(GOLD, intro))
+	# tag line between two hair lines
+	var ta: float = clamp((t - 0.3) / 0.4, 0.0, 1.0)
+	var tag := "STREET FIGHTS AROUND THE WORLD"
+	var tw := _caps_font.get_string_size(tag, HORIZONTAL_ALIGNMENT_LEFT, -1, 17).x
+	hud.draw_string(_caps_font, Vector2(mid - tw * 0.5, 258), tag, HORIZONTAL_ALIGNMENT_LEFT, -1, 17, Color(GOLD, ta))
+	hud.draw_line(Vector2(44, 252), Vector2(mid - tw * 0.5 - 14, 252), Color(GOLD, 0.4 * ta), 1.0)
+	hud.draw_line(Vector2(mid + tw * 0.5 + 14, 252), Vector2(492, 252), Color(GOLD, 0.4 * ta), 1.0)
+
+	# name plate of the fighter in the picture, bottom right
+	if not _slides.is_empty():
+		var id: String = _slide_ids[k % _slide_ids.size()]
+		var d := Characters.get_def(id)
+		var na: float = clamp((age - 0.5) / 0.4, 0.0, 1.0) * clamp((SLIDE_TIME - age) / 0.3, 0.0, 1.0)
+		var nx: float = 1236.0 + (1.0 - clamp((age - 0.5) / 0.4, 0.0, 1.0)) * 26.0
+		var fighter_name: String = d["name"]
+		var nw := _disp_font.get_string_size(fighter_name, HORIZONTAL_ALIGNMENT_LEFT, -1, 38).x
+		hud.draw_string(_disp_font, Vector2(nx - nw + 2, 636), fighter_name, HORIZONTAL_ALIGNMENT_LEFT, -1, 38,
+				Color(0, 0, 0, 0.6 * na))
+		hud.draw_string(_disp_font, Vector2(nx - nw, 634), fighter_name, HORIZONTAL_ALIGNMENT_LEFT, -1, 38,
+				Color(1, 1, 1, na))
+		var sub := ("%s  ·  %s" % [d.get("country", ""), d.get("style", "")]).to_upper()
+		var sw := _caps_font.get_string_size(sub, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x
+		hud.draw_string(_caps_font, Vector2(nx - sw + 1, 659), sub, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(0, 0, 0, 0.7 * na))
+		hud.draw_string(_caps_font, Vector2(nx - sw, 658), sub, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(GOLD, na))
+		_flag(id, Rect2(nx - nw - 62, 606, 44, 33), na)
+		# thin line that fills while this fighter is on screen
+		hud.draw_rect(Rect2(nx - 180, 668, 180, 2), Color(1, 1, 1, 0.16 * na))
+		hud.draw_rect(Rect2(nx - 180, 668, 180.0 * age / SLIDE_TIME, 2), Color(GOLD, 0.9 * na))
+
+	# footer: what the buttons do on the left, version on the right
+	hud.draw_rect(Rect2(0, 682, 1280, 38), Color(0, 0, 0, 0.6))
+	hud.draw_line(Vector2(0, 682), Vector2(1280, 682), Color(GOLD, 0.22), 1.0)
+	if _options_open:
+		_key_hints(44, 708, [["W", "S"], "Choose", ["A", "D"], "Change", ["K"], "Back"])
+	else:
+		_key_hints(44, 708, [["W", "S"], "Choose", ["J"], "or", ["ENTER"], "Select", ["F11"], "Full screen"])
+	hud.draw_string(_ui_font, Vector2(840, 707), "v%s   ·   © 2026 QuietByte" % ProjectSettings.get_setting(
+			"application/config/version", ""), HORIZONTAL_ALIGNMENT_RIGHT, 396, 15, Color(1, 1, 1, 0.5))
 
 	_draw_menu(t)
 
 
+## A row of button hints: an Array is drawn as key caps, a String as plain text after them.
+func _key_hints(x: float, y: float, parts: Array) -> void:
+	for part in parts:
+		if part is Array:
+			for key in part:
+				var kw: float = maxf(_ui_bold.get_string_size(str(key), HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x + 12.0, 22.0)
+				_cap_box.draw(hud.get_canvas_item(), Rect2(x, y - 16, kw, 21))
+				hud.draw_string(_ui_bold, Vector2(x, y - 1), str(key), HORIZONTAL_ALIGNMENT_CENTER, kw, 14,
+						Color(1, 1, 1, 0.92))
+				x += kw + 4.0
+			x += 4.0
+		else:
+			hud.draw_string(_ui_font, Vector2(x, y), str(part), HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(1, 1, 1, 0.66))
+			x += _ui_font.get_string_size(str(part), HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x + 20.0
+
+
 ## One menu row: slim highlight bar with an accent edge, crisp text, optional small hint.
-func _menu_row(x: float, y: float, label: String, hint: String, sel: bool, t: float) -> void:
+## One menu row: the chosen one sits on an ember bar with a gold edge, the others wait quietly.
+func _menu_row(x: float, y: float, label: String, sel: bool, t: float, a: float, size := 40) -> void:
 	if sel:
-		var a := 0.85 + 0.15 * sin(t * 5.0)
-		var bar := PackedVector2Array([Vector2(x - 18, y - 30), Vector2(x + 330, y - 30),
-				Vector2(x + 322, y + 8), Vector2(x - 26, y + 8)])
-		hud.draw_colored_polygon(bar, Color(1, 0.3, 0.75, 0.22 * a))
-		hud.draw_line(Vector2(x - 18, y - 30), Vector2(x - 26, y + 8), Color(1, 0.55, 0.85, a), 4.0)
-		hud.draw_string(_ui_bold, Vector2(x + 2, y + 2), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 30, Color(0, 0, 0, 0.6))
-		hud.draw_string(_ui_bold, Vector2(x, y), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 30, Color(1, 0.93, 0.6))
+		var pulse := 0.9 + 0.1 * sin(t * 4.0)
+		var bh := size * 1.25
+		hud.draw_texture_rect(_bar_tex, Rect2(40, y - bh * 0.76, 450, bh), false, Color(1, 1, 1, a * pulse))
+		hud.draw_rect(Rect2(40, y - bh * 0.76, 5, bh), Color(GOLD, a))
+		hud.draw_string(_disp_font, Vector2(x + 16, y + 2), label, HORIZONTAL_ALIGNMENT_LEFT, -1, size, Color(0, 0, 0, 0.55 * a))
+		hud.draw_string(_disp_font, Vector2(x + 14, y), label, HORIZONTAL_ALIGNMENT_LEFT, -1, size, Color(1, 0.96, 0.84, a))
 	else:
-		hud.draw_string(_ui_font, Vector2(x, y), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 26, Color(0.82, 0.82, 0.93))
-	if hint != "":
-		var w := (_ui_bold if sel else _ui_font).get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1,
-				30 if sel else 26).x
-		hud.draw_string(_ui_font, Vector2(x + w + 12, y - 2), hint, HORIZONTAL_ALIGNMENT_LEFT, -1, 17,
-				Color(0.55, 0.85, 1.0, 0.9 if sel else 0.55))
+		hud.draw_string(_disp_font, Vector2(x, y - 1), label, HORIZONTAL_ALIGNMENT_LEFT, -1, int(size * 0.8),
+				Color(0.92, 0.89, 0.84, 0.74 * a))
 
 
 func _draw_menu(t: float) -> void:
-	for i in TITLE_ITEMS.size():
-		if _options_open:
-			break      # the options card takes the menu's place
-		var label: String = TITLE_ITEMS[i]
-		var y := 372.0 + i * 46.0
-		var x := 70.0 - i * 7.5      # follow the slanted panel edge
-		_menu_row(x, y, label, TITLE_HINTS.get(label, ""), i == _menu_idx and not _options_open, t)
-	var hint := "Up / Down  choose      Punch / Enter  select"
+	var hint := ""
 	if _options_open:
-		# options card, slid out beside the menu
-		var card := Rect2(40, 340, 360, 150)
-		var sb := StyleBoxFlat.new()
-		sb.bg_color = Color(0.06, 0.03, 0.13, 0.95)
-		sb.border_color = Color(0.3, 0.9, 1.0, 0.8)
-		sb.set_border_width_all(2)
-		sb.set_corner_radius_all(10)
-		sb.draw(hud.get_canvas_item(), card)
-		hud.draw_string(_ui_bold, card.position + Vector2(20, 32), "OPTIONS", HORIZONTAL_ALIGNMENT_LEFT, -1, 20,
-				Color(0.3, 0.9, 1.0))
+		hint = OPTION_HINTS.get(OPTION_ITEMS[_opt_idx], "")
+		var head := "OPTIONS"
+		var hw := _caps_font.get_string_size(head, HORIZONTAL_ALIGNMENT_LEFT, -1, 17).x
+		hud.draw_string(_caps_font, Vector2(64, 318), head, HORIZONTAL_ALIGNMENT_LEFT, -1, 17, GOLD)
+		hud.draw_line(Vector2(64 + hw + 14, 312), Vector2(490, 312), Color(GOLD, 0.4), 1.0)
 		for j in OPTION_ITEMS.size():
 			var lab: String = OPTION_ITEMS[j]
-			var yy := card.position.y + 76.0 + j * 42.0
+			var y := 370.0 + j * 50.0
 			var sel := j == _opt_idx
-			if sel:
-				hud.draw_rect(Rect2(card.position.x + 10, yy - 28, card.size.x - 20, 36), Color(1, 0.3, 0.75, 0.2))
-			var col := Color(1, 0.93, 0.6) if sel else Color(0.82, 0.82, 0.93)
-			hud.draw_string(_ui_bold if sel else _ui_font, Vector2(card.position.x + 24, yy), lab,
-					HORIZONTAL_ALIGNMENT_LEFT, -1, 24, col)
-			if lab == "CPU LEVEL":
-				# level as three pips plus its name, ◀ ▶ when selected
-				var lx := card.position.x + 170.0
-				for k in LEVELS.size():
-					var on := k <= cpu_level
-					hud.draw_rect(Rect2(lx + k * 16, yy - 16, 11, 14), Color(1, 0.55, 0.85) if on else Color(1, 1, 1, 0.15))
-				hud.draw_string(_ui_font, Vector2(lx + 56, yy), LEVELS[cpu_level], HORIZONTAL_ALIGNMENT_LEFT, -1, 20, col)
-				if sel:
-					# little arrows either side (drawn, the menu font has no arrow glyphs)
-					var cy := yy - 9.0
-					hud.draw_colored_polygon(PackedVector2Array([Vector2(lx - 8, cy - 7), Vector2(lx - 8, cy + 7), Vector2(lx - 18, cy)]), col)
-					hud.draw_colored_polygon(PackedVector2Array([Vector2(lx + 156, cy - 7), Vector2(lx + 156, cy + 7), Vector2(lx + 166, cy)]), col)
-		hint = "Left / Right  change      Kick  back"
-	hud.draw_string(_ui_font, Vector2(30, 682), hint, HORIZONTAL_ALIGNMENT_LEFT, 460, 18, Color(1, 1, 1, 0.6))
-	hud.draw_string(_ui_font, Vector2(30, 708), "a QuietByte game", HORIZONTAL_ALIGNMENT_LEFT, 460, 15, Color(1, 1, 1, 0.38))
+			_menu_row(64, y, lab, sel, t, 1.0, 32)
+			var col := Color(1, 0.96, 0.84) if sel else Color(0.92, 0.89, 0.84, 0.74)
+			var right := 462.0
+			var left := right
+			if lab == "MUSIC" or lab == "SOUND":
+				# ten pips
+				var level := vol_music if lab == "MUSIC" else vol_sound
+				left = right - 10 * 13.0 + 3.0
+				for k in 10:
+					hud.draw_rect(Rect2(left + k * 13.0, y - 17, 10, 16), Color(GOLD, col.a) if k < level else Color(1, 1, 1, 0.16))
+			elif lab == "CPU LEVEL" or lab == "DISPLAY":
+				var val: String = LEVELS[cpu_level] if lab == "CPU LEVEL" else ("FULL SCREEN" if fullscreen else "WINDOW")
+				var vw := _ui_bold.get_string_size(val, HORIZONTAL_ALIGNMENT_LEFT, -1, 22).x
+				left = right - vw
+				hud.draw_string(_ui_bold, Vector2(left, y - 2), val, HORIZONTAL_ALIGNMENT_LEFT, -1, 22, col)
+			if sel and lab != "BACK":
+				# little arrows either side (drawn: the fonts have no arrow glyphs)
+				var cy := y - 9.0
+				hud.draw_colored_polygon(PackedVector2Array([Vector2(left - 8, cy - 6), Vector2(left - 8, cy + 6), Vector2(left - 17, cy)]), GOLD)
+				hud.draw_colored_polygon(PackedVector2Array([Vector2(right + 8, cy - 6), Vector2(right + 8, cy + 6), Vector2(right + 17, cy)]), GOLD)
+	else:
+		hint = TITLE_HINTS.get(TITLE_ITEMS[_menu_idx], "")
+		for i in TITLE_ITEMS.size():
+			# rows slide in one after another the first time
+			var ia: float = clamp((t - 0.25 - i * 0.06) / 0.3, 0.0, 1.0)
+			_menu_row(64.0 - (1.0 - ia) * 28.0, 344.0 + i * 54.0, TITLE_ITEMS[i], i == _menu_idx, t, ia)
+	hud.draw_string(_ui_font, Vector2(66, 628), hint, HORIZONTAL_ALIGNMENT_LEFT, 440, 19,
+			Color(0.9, 0.87, 0.8, 0.8 * clamp((t - 0.6) / 0.3, 0.0, 1.0)))
 
 
-## Where each fighter's face sits in his call-out close-up (fractions of the image), for square tiles.
-const FACE_FOCUS := {"rustam": Vector2(0.6, 0.38), "babasher": Vector2(0.6, 0.38), "tiago": Vector2(0.62, 0.3), "meilin": Vector2(0.4, 0.3), "jameel": Vector2(0.5, 0.32), "samandar": Vector2(0.55, 0.3), "finn": Vector2(0.58, 0.32), "laxman": Vector2(0.55, 0.28), "buck": Vector2(0.5, 0.3), "lekan": Vector2(0.5, 0.3)}
 const SELECT_COLS := 5
 const TILE := 86.0
 
@@ -1305,18 +1490,11 @@ func _tile_rect(i: int) -> Rect2:
 
 ## Square crop of a fighter's close-up around his face.
 func _face_tile(id: String, r: Rect2, tint := Color.WHITE) -> void:
-	var tex: Texture2D = _portraits.get(id, {}).get("callout")
+	var tex: Texture2D = _faces.get(id)
 	if tex == null:
 		_portrait(id, "callout", r, false, tint)
 		return
-	var ts := tex.get_size()
-	var side: float = ts.y * 0.78
-	var f: Vector2 = FACE_FOCUS.get(id, Vector2(0.5, 0.4))
-	var c := Vector2(ts.x * f.x, ts.y * f.y)
-	var src := Rect2(c - Vector2(side, side) * 0.5, Vector2(side, side))
-	src.position.x = clamp(src.position.x, 0.0, ts.x - side)
-	src.position.y = clamp(src.position.y, 0.0, ts.y - side)
-	hud.draw_texture_rect_region(tex, r, src, tint)
+	hud.draw_texture_rect(tex, r, false, tint)
 
 
 ## Compact fighter card in a bottom corner of the select screen.
@@ -1370,7 +1548,7 @@ func _draw_select(font: Font) -> void:
 	hud.draw_rect(Rect2(0, 0, 1280, 720), Color(0.02, 0.03, 0.08, 1.0))
 	_draw_map(MAP_SELECT)
 	_draw_map_dots(MAP_SELECT, "select")
-	_neon(font, Vector2(0, 52), "CHOOSE YOUR FIGHTER", 40, Color(1, 0.3, 0.8))
+	_heading(54, "CHOOSE YOUR FIGHTER", 44)
 	_draw_facts(font, Characters.ROSTER[_cursor[1]], 14, 1)
 	if not _arcade:
 		_draw_facts(font, Characters.ROSTER[_cursor[2]], 886, 2)
@@ -1515,7 +1693,7 @@ func _process_map() -> void:
 		_cues.clear()
 		_prefetch_fighters([_id(1), _id(2)])
 		Sound.music_volume(-18.0)
-	elif _pressed("p1_kick"):
+	elif _pressed("p1_kick") or _pressed("back"):
 		_enter_title()
 
 
@@ -1562,7 +1740,7 @@ func _draw_map_screen(font: Font) -> void:
 	_draw_plane(p, dir, Color(0.95, 0.95, 1.0))
 	var def := Characters.get_def(_map_to)
 	hud.draw_rect(Rect2(0, 0, 1280, 90), Color(0, 0, 0, 0.6))
-	_neon(font, Vector2(0, 50), "STAGE %d / %d" % [_ladder_i + 1, _ladder.size()], 34, Color(1, 0.85, 0.3))
+	_heading(52, "STAGE %d / %d" % [_ladder_i + 1, _ladder.size()], 40, GOLD)
 	hud.draw_string(_ui_font, Vector2(0, 78), "%d beaten" % _beaten.size(), HORIZONTAL_ALIGNMENT_CENTER, 1280, 16,
 			Color(1, 1, 1, 0.7))
 	hud.draw_rect(Rect2(0, 630, 1280, 90), Color(0, 0, 0, 0.6))
@@ -1612,22 +1790,38 @@ func _draw_champion(font: Font) -> void:
 func _draw_stage_select(font: Font) -> void:
 	hud.draw_rect(Rect2(0, 0, 1280, 140), Color(0.03, 0.01, 0.08, 0.75))
 	hud.draw_rect(Rect2(0, 600, 1280, 120), Color(0.03, 0.01, 0.08, 0.75))
-	_neon(font, Vector2(0, 80), "CHOOSE STAGE", 52, Color(0.3, 0.9, 1.0))
-	_neon(font, Vector2(0, 660), "<   %s   >" % STAGES[stage_idx]["name"], 40, Color(1, 0.85, 0.3))
-	_outlined(font, Vector2(0, 705), "←/→ change    Punch / Enter: fight!    Kick: back", 18, Color(1, 1, 1, 0.75))
+	_heading(88, "CHOOSE STAGE", 56)
+	var sname: String = STAGES[stage_idx]["name"]
+	_heading(662, sname, 44, GOLD)
+	# arrows either side of the name (drawn: the fonts have no arrow glyphs)
+	var half := _disp_font.get_string_size(sname, HORIZONTAL_ALIGNMENT_LEFT, -1, 44).x * 0.5 + 34.0
+	var bob := 4.0 * sin(phase_time * 6.0)
+	for side in [-1.0, 1.0]:
+		var ax: float = 640.0 + side * (half + bob)
+		hud.draw_colored_polygon(PackedVector2Array([Vector2(ax, 636), Vector2(ax, 660),
+				Vector2(ax + side * 16.0, 648)]), GOLD)
+	hud.draw_string(_ui_font, Vector2(0, 686), "%d / %d" % [stage_idx + 1, STAGES.size()], HORIZONTAL_ALIGNMENT_CENTER,
+			1280, 16, Color(1, 1, 1, 0.6))
+	_key_hints(424, 710, [["A", "D"], "Change", ["J"], "or", ["ENTER"], "Fight!", ["K"], "Back"])
 
 
 func _draw_pause(font: Font) -> void:
 	hud.draw_rect(Rect2(0, 0, 1280, 720), Color(0, 0, 0, 0.6))
-	_neon(font, Vector2(0, 250), "PAUSED", 80, Color(0.3, 0.9, 1.0))
+	_heading(250, "PAUSED", 84)
 	for i in PAUSE_ITEMS.size():
 		var sel := i == _pause_idx
 		var label: String = PAUSE_ITEMS[i]
-		var y := 350.0 + i * 54.0
+		var y := 340.0 + i * 56.0
 		if sel:
-			_neon(font, Vector2(0, y), "»  " + label + "  «", 34, Color(1, 0.3, 0.8))
+			hud.draw_texture_rect(_bar_tex, Rect2(640, y - 36, 260, 48), false)
+			hud.draw_set_transform(Vector2(640, 0), 0.0, Vector2(-1, 1))
+			hud.draw_texture_rect(_bar_tex, Rect2(0, y - 36, 260, 48), false)
+			hud.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+			hud.draw_string(_disp_font, Vector2(2, y + 2), label, HORIZONTAL_ALIGNMENT_CENTER, 1280, 40, Color(0, 0, 0, 0.55))
+			hud.draw_string(_disp_font, Vector2(0, y), label, HORIZONTAL_ALIGNMENT_CENTER, 1280, 40, Color(1, 0.96, 0.84))
 		else:
-			hud.draw_string(font, Vector2(0, y), label, HORIZONTAL_ALIGNMENT_CENTER, 1280, 30, Color(0.8, 0.8, 0.9))
+			hud.draw_string(_disp_font, Vector2(0, y - 1), label, HORIZONTAL_ALIGNMENT_CENTER, 1280, 32,
+					Color(0.92, 0.89, 0.84, 0.74))
 
 
 func _meter_bar(r: Rect2, f: Fighter, right_side: bool) -> void:
@@ -1665,7 +1859,7 @@ func _mirror_for(id: String, kind: String, want: int) -> bool:
 
 ## A portrait panel: the close-up image cropped to fill `r`, optionally mirrored and tinted.
 func _portrait(id: String, kind: String, r: Rect2, mirror: bool, tint := Color.WHITE) -> void:
-	var tex: Texture2D = _portraits.get(id, {}).get(kind)
+	var tex := _portrait_tex(id, kind)
 	if tex == null:
 		# fall back to the idle sprite if the close-up is missing
 		tex = _cards[id]["card"]
@@ -1699,17 +1893,14 @@ func _speech(font: Font, at: Vector2, text: String, width: float, tail_to: Vecto
 			box.end.y - 4 if tail_to.y > box.end.y else box.position.y + 4)
 	var tail := PackedVector2Array([base_c + Vector2(-18, 0), base_c + Vector2(18, 0),
 			base_c.lerp(tail_to, 0.55)])
-	var outline := StyleBoxFlat.new()
-	outline.bg_color = Color.BLACK
-	outline.set_corner_radius_all(int(box.size.y * 0.5))
-	outline.draw(hud.get_canvas_item(), box.grow(5))
+	_bubble_box.bg_color = Color.BLACK
+	_bubble_box.set_corner_radius_all(int(box.size.y * 0.5))
+	_bubble_box.draw(hud.get_canvas_item(), box.grow(5))
 	var grown := PackedVector2Array([tail[0] + Vector2(-6, 0), tail[1] + Vector2(6, 0),
 			tail[2] + (tail[2] - base_c).normalized() * 7.0])
 	hud.draw_colored_polygon(grown, Color.BLACK)
-	var fill := StyleBoxFlat.new()
-	fill.bg_color = Color(1, 1, 0.97)
-	fill.set_corner_radius_all(int(box.size.y * 0.5))
-	fill.draw(hud.get_canvas_item(), box)
+	_bubble_box.bg_color = Color(1, 1, 0.97)
+	_bubble_box.draw(hud.get_canvas_item(), box)
 	hud.draw_colored_polygon(tail, Color(1, 1, 0.97))
 	if pop >= 1.0:
 		hud.draw_multiline_string(font, at + Vector2(0, fs), text, HORIZONTAL_ALIGNMENT_CENTER, width, fs,
@@ -1722,9 +1913,8 @@ func _bubble(f: Fighter, text: String, seconds: float) -> void:
 
 
 func _draw_bubbles(font: Font) -> void:
+	_bubbles = _bubbles.filter(func(b): return _match_time <= b["until"] and is_instance_valid(b["f"]))
 	for b in _bubbles:
-		if _match_time > b["until"] or not is_instance_valid(b["f"]):
-			continue
 		var f: Fighter = b["f"]
 		var head: Vector2 = f.get_global_transform_with_canvas().origin + Vector2(0, -f.H * 1.05)
 		var w := 300.0
@@ -1749,7 +1939,7 @@ func _draw_versus(font: Font) -> void:
 	_portrait(id2, "callout", right, _mirror_for(id2, "callout", -1),
 			Color(0.8, 0.9, 1.2) if id1 == id2 else Color.WHITE)
 	# neon split line
-	hud.draw_line(Vector2(640, 0), Vector2(640, 720), Color(1, 0.3, 0.8, 0.9), 6.0)
+	hud.draw_line(Vector2(640, 0), Vector2(640, 720), Color(GOLD, 0.95), 6.0)
 	if phase_time > 0.45:
 		var pop: float = clamp((phase_time - 0.45) / 0.15, 0.0, 1.0)
 		_neon(font, Vector2(0, 400), "VS", int(lerp(260.0, 150.0, pop)), Color(1, 0.85, 0.2))
@@ -1773,7 +1963,7 @@ func _draw_victory(font: Font) -> void:
 	if _champ == null:
 		return
 	var loser := _champ.opponent
-	hud.draw_rect(Rect2(0, 0, 1280, 720), Color(0.03, 0.02, 0.06, 0.92))
+	hud.draw_rect(Rect2(0, 0, 1280, 720), Color(0.03, 0.02, 0.06))
 	var champ_left := _champ.player == 1
 	var big := Rect2(0 if champ_left else 480, 0, 800, 720)
 	var small := Rect2(860 if champ_left else 40, 150, 380, 420)
@@ -1847,6 +2037,12 @@ func _flag(id: String, r: Rect2, alpha := 1.0) -> void:
 		return
 	hud.draw_rect(r.grow(3), Color(0, 0, 0, 0.8 * alpha))
 	hud.draw_texture_rect(tex, r, false, Color(1, 1, 1, alpha))
+
+
+## A screen heading in the display face: centred, with a soft drop shadow.
+func _heading(y: float, text: String, size: int, col := Color(1, 0.96, 0.84)) -> void:
+	hud.draw_string(_disp_font, Vector2(3, y + 3), text, HORIZONTAL_ALIGNMENT_CENTER, 1280, size, Color(0, 0, 0, 0.6 * col.a))
+	hud.draw_string(_disp_font, Vector2(0, y), text, HORIZONTAL_ALIGNMENT_CENTER, 1280, size, col)
 
 
 func _outlined(font: Font, at: Vector2, text: String, size: int, col: Color) -> void:

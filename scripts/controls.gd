@@ -57,3 +57,14 @@ func _ready() -> void:
 	start_btn.device = -1
 	start_btn.button_index = JOY_BUTTON_START
 	InputMap.action_add_event("start", start_btn)
+
+	# Escape / the pad's Back button: step back in the menus (in a match Escape pauses).
+	if not InputMap.has_action("back"):
+		InputMap.add_action("back")
+	var esc := InputEventKey.new()
+	esc.physical_keycode = KEY_ESCAPE
+	InputMap.action_add_event("back", esc)
+	var back_btn := InputEventJoypadButton.new()
+	back_btn.device = -1
+	back_btn.button_index = JOY_BUTTON_BACK
+	InputMap.action_add_event("back", back_btn)

@@ -10,22 +10,32 @@ var _next := 0
 var _announcer: AudioStreamPlayer
 var _music: AudioStreamPlayer
 var _voice := {}   # one voice channel per player, so shouts don't pile up
+var _music_tween: Tween
 
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS   # music keeps playing in the pause menu
+	# two mixer channels so the options can set music and sound volume separately
+	for bus_name in ["Music", "SFX"]:
+		if AudioServer.get_bus_index(bus_name) < 0:
+			AudioServer.add_bus()
+			AudioServer.set_bus_name(AudioServer.bus_count - 1, bus_name)
 	for i in SFX_VOICES:
 		var p := AudioStreamPlayer.new()
+		p.bus = "SFX"
 		add_child(p)
 		_sfx_players.append(p)
 	_announcer = AudioStreamPlayer.new()
 	_announcer.volume_db = 2.0
+	_announcer.bus = "SFX"
 	add_child(_announcer)
 	_music = AudioStreamPlayer.new()
 	_music.volume_db = -9.0
+	_music.bus = "Music"
 	add_child(_music)
 	for player in [1, 2]:
 		var v := AudioStreamPlayer.new()
+		v.bus = "SFX"
 		add_child(v)
 		_voice[player] = v
 
@@ -86,5 +96,17 @@ func play_music(track: String) -> void:
 
 
 func music_volume(db: float) -> void:
-	var t := create_tween()
-	t.tween_property(_music, "volume_db", db, 0.6)
+	# one fade at a time: a new one replaces the fade still running
+	if _music_tween and _music_tween.is_valid():
+		_music_tween.kill()
+	_music_tween = create_tween()
+	_music_tween.tween_property(_music, "volume_db", db, 0.6)
+
+
+## Options: music and sound volume, each 0 (off) to 10 (full).
+func set_levels(music: int, sound: int) -> void:
+	for pair in [["Music", music], ["SFX", sound]]:
+		var idx := AudioServer.get_bus_index(pair[0])
+		if idx >= 0:
+			AudioServer.set_bus_mute(idx, int(pair[1]) <= 0)
+			AudioServer.set_bus_volume_db(idx, linear_to_db(clampf(int(pair[1]) / 10.0, 0.01, 1.0)))

@@ -41,6 +41,9 @@ func _hit_shape() -> Rect2:
 
 
 func _physics_process(delta: float) -> void:
+	if owner_fighter == null or not is_instance_valid(owner_fighter):
+		queue_free()
+		return
 	t += delta
 	position.x += _speed() * direction * delta
 	if kind == "shockwave":

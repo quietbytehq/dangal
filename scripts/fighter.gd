@@ -98,6 +98,7 @@ var H := 300.0
 ## Set by main once the round is decided: nothing still in the air can hurt us.
 var round_over := false
 
+var _data := {}        # this character's sprite set (shared with a mirror-match twin)
 var _counts := {}
 var _fps := 12.0
 var _visual: Node2D
@@ -138,6 +139,7 @@ func setup(p: int, id: String, data: Dictionary, tint: Color, pitch := 1.0) -> v
 	voice_id = def["voice"]
 	voice_pitch = pitch
 	H = data["body_height"]
+	_data = data
 	_counts = data["counts"]
 	_fps = data["fps"]
 	# moved in _physics_process: let Godot smooth it between physics ticks on fast screens
@@ -172,6 +174,10 @@ func reset_for_round(x: float) -> void:
 	_visual.position = Vector2.ZERO
 	z_index = 0
 	_play("idle")
+	# the big rare clips are only kept while they are in use
+	release_clip("victory")
+	release_clip("ultra")
+	gain_meter(0.0)
 	health_changed.emit(self, health)
 
 
@@ -190,6 +196,22 @@ func has_anim(anim: String) -> bool:
 
 func gain_meter(amount: float) -> void:
 	meter = clamp(meter + amount, 0.0, METER_MAX)
+	if meter >= METER_MAX * 0.7:
+		prepare_clip("ultra")      # nearly full: get the ultra clip ready in the background
+
+
+## Start loading one of the on-demand clips in the background, ahead of its moment.
+func prepare_clip(anim: String) -> void:
+	SpriteLibrary.request_anim(_data, anim)
+
+
+## Let go of a clip once it is over (unless a mirror-match twin is showing it right now).
+func release_clip(anim: String) -> void:
+	if _sprite.animation == anim:
+		return
+	if opponent and is_same(opponent._data, _data) and opponent._sprite.animation == anim:
+		return
+	SpriteLibrary.drop_anim(_data, anim)
 
 
 # ---------------------------------------------------------------- input layer
@@ -376,6 +398,7 @@ func _guard(crouching: bool) -> void:
 
 
 func _hold_pose(anim: String, at: float) -> void:
+	SpriteLibrary.add_anim(_data, anim)
 	_sprite.play(anim)
 	_sprite.pause()
 	_sprite.frame = int(_counts.get(anim, 1) * at)
@@ -800,8 +823,11 @@ func _on_animation_finished() -> void:
 		_play("idle")
 		return
 	if state in GROUND_ATTACKS or state in AIR_STATES or state in ["special", "hit", "ultra"]:
+		var was_ultra := state == "ultra"
 		state = "idle"
 		_play("idle")
+		if was_ultra:
+			release_clip("ultra")
 
 
 # ---------------------------------------------------------------- boxes
@@ -866,6 +892,7 @@ func _play(anim: String, speed := 1.0) -> void:
 	# A negative speed plays the clip backwards (used for walking backwards).
 	if not has_anim(anim):
 		anim = "idle"
+	SpriteLibrary.add_anim(_data, anim)     # on-demand clips load here if they weren't asked for ahead
 	_sprite.play(anim, speed, speed < 0.0)
 
 

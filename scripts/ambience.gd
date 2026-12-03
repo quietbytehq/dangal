@@ -4,7 +4,7 @@ extends Node2D
 ## Sits just in front of the background (and its video loop) and behind props and fighters.
 ## Positions are in the 1280x720 stage space and match the painted backgrounds.
 
-var stage := 0          # 0 = Karachi Rooftop, 1 = Hunza Valley
+var stage := 0          # index into main.gd STAGES: 0 Karachi, 1 Hunza, 2 Amazon, 3 China have their own sets
 var t := 0.0
 var _items: Array = []  # moving things: kites, birds, petals, clouds...
 var _twinkles: Array = []
@@ -56,7 +56,8 @@ func setup(stage_idx: int) -> void:
 		for p in [Vector2(14, 95), Vector2(52, 98), Vector2(82, 97), Vector2(140, 122), Vector2(165, 124), Vector2(195, 130), Vector2(222, 140), Vector2(248, 152)]:
 			_twinkles.append({"p": p, "phase": randf() * TAU, "speed": randf_range(1.5, 3.0), "big": true,
 					"col": Color(1, 0.45, 0.25)})
-	else:
+	elif stage == 1:
+		# Hunza: clouds over the peaks, eagles, blossom, the river catching the sun
 		for i in 5:
 			_items.append({"kind": "cloud", "x": randf_range(-100, 1300), "y": randf_range(20, 170),
 					"speed": randf_range(6, 14), "w": randf_range(90, 180), "a": randf_range(0.10, 0.22)})
@@ -69,6 +70,11 @@ func setup(stage_idx: int) -> void:
 			_twinkles.append({"p": Vector2(randf_range(850, 950), randf_range(560, 610)), "phase": randf() * TAU,
 					"speed": randf_range(2.0, 6.0), "col": Color(1, 1, 0.9)})
 		# dust motes in the golden light
+		for i in 30:
+			_items.append({"kind": "mote", "x": randf_range(0, 1280), "y": randf_range(200, 640),
+					"phase": randf() * TAU, "speed": randf_range(4, 12)})
+	else:
+		# every other stage has its own animated backdrop: just dust drifting in the light
 		for i in 30:
 			_items.append({"kind": "mote", "x": randf_range(0, 1280), "y": randf_range(200, 640),
 					"phase": randf() * TAU, "speed": randf_range(4, 12)})

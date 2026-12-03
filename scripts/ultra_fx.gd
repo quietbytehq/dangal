@@ -86,6 +86,9 @@ func _physics_process(delta: float) -> void:
 		if t >= BEAM_TIME:
 			queue_free()
 	elif kind in ["rush", "lion", "tembo"]:
+		if f.state != "ultra" and not _hit:
+			queue_free()      # knocked out of the charge before it landed
+			return
 		_rush(delta, f, o)
 	else:
 		_wave_x += _dir * QUAKE_SPEED * delta
@@ -140,6 +143,8 @@ func _rush(delta: float, f: Fighter, o: Fighter) -> void:
 
 
 func _draw() -> void:
+	if owner_fighter == null or not is_instance_valid(owner_fighter):
+		return
 	# simple glow fallback, also adds punch under the video effects
 	if kind in ["beam", "dragon", "banshee", "crash"]:
 		var r := _beam_rect()

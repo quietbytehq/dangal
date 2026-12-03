@@ -5,16 +5,27 @@ This product is licensed under the Apache License, Version 2.0 (see LICENSE).
 
 Bundled assets
 --------------
-All character art, animation frames, stage backgrounds, voice lines, sound
-effects and music in assets/ were generated for this project with ElevenLabs
-creative tools (image, video, speech, sound-effect and music models), then
-processed (frame extraction, background removal, sprite packing) by the
-project's own tooling. Characters, stages and names are original to this game.
+The character art, animation frames, stage backgrounds, portraits and title
+art in assets/ were generated for this project with AI image and video tools
+(ElevenLabs creative tools, and Google Flow with the Veo and Nano Banana
+models), then processed (frame extraction, background removal, sprite
+packing) by the project's own tooling. Voice lines, sound effects and music
+were generated with ElevenLabs. Characters, stages and names are original to
+this game.
 
-Voices used (ElevenLabs voice library):
-  - Rustam:     "Alaric - Intense and Measured" (English)
-  - Baba Sher:  "The Doc" (English)
-  - Announcer:  "David - Sports Arena Announcer" (English)
+Voices used (ElevenLabs voice library) include:
+  - Rustam:     "Alaric - Intense and Measured"
+  - Baba Sher:  "The Doc"
+  - Lekan:      "Mohammed - Swahili Local"
+  - Announcer:  "David - Sports Arena Announcer"
+
+Fonts (SIL Open Font License 1.1, licenses in assets/fonts/):
+  - Rajdhani, by Indian Type Foundry
+  - Barlow Condensed, by The Barlow Project Authors
+
+Country flags: from the flag-icons project (MIT license, see
+assets/flags/LICENSE-flag-icons), except the flag of Kenya, drawn for this
+game.
 
 Engine
 ------

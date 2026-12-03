@@ -48,7 +48,19 @@ SectionEnd
 
 Section "Uninstall"
   Delete "$DESKTOP\${APP}.lnk"
-  RMDir /r "$SMPROGRAMS\${APP}"
-  RMDir /r "$INSTDIR"
+  Delete "$SMPROGRAMS\${APP}\${APP}.lnk"
+  Delete "$SMPROGRAMS\${APP}\Uninstall ${APP}.lnk"
+  RMDir "$SMPROGRAMS\${APP}"
+  ; Remove only the files the installer put there, never the whole folder: the player may
+  ; have picked a folder that holds other things (RMDir without /r only removes it if empty).
+  Delete "$INSTDIR\Dangal.exe"
+  Delete "$INSTDIR\Dangal.console.exe"
+  Delete "$INSTDIR\Dangal.pck"
+  Delete "$INSTDIR\LICENSE"
+  Delete "$INSTDIR\NOTICE"
+  Delete "$INSTDIR\README.md"
+  Delete "$INSTDIR\dangal.ico"
+  Delete "$INSTDIR\Uninstall.exe"
+  RMDir "$INSTDIR"
   DeleteRegKey HKLM "${REGKEY}"
 SectionEnd
