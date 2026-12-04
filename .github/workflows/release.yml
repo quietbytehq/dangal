@@ -168,3 +168,13 @@ jobs:
             dist/*.deb
             dist/*-Setup.exe
             dist/SHA256SUMS.txt
+
+  snap:
+    # the same release goes to the Snap Store (edge channel) once it is on GitHub
+    needs: publish
+    uses: ./.github/workflows/snap.yml
+    with:
+      tag: ${{ github.event.inputs.tag || github.ref_name }}
+      channel: edge
+    secrets:
+      SNAPCRAFT_STORE_CREDENTIALS: ${{ secrets.SNAPCRAFT_STORE_CREDENTIALS }}

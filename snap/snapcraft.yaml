@@ -1,0 +1,46 @@
+name: dangal
+title: Dangal
+base: core24
+# the Snap Store workflow sets this to the release it is packaging
+version: "0.8.1"
+summary: 2D arcade fighting game with ten fighters from around the world
+description: |
+  Dangal means a wrestling bout. It is a 2D arcade fighting game by QuietByte
+  with ten fighters from around the world: Rustam of Tehran, Baba Sher of
+  Hunza, Tiago of Rio, Mei Lin of Chengdu, Jameel of Dagestan, Samandar Khan
+  of Kabul, Finn Doyle of County Clare, Laxman Rao of Varanasi, Buck McCraw
+  of Texas and Lekan Ole Sankale of the Maasai Mara.
+
+  Every fighter has an animated home stage, special moves, an ultra with a
+  cinematic cut-in and a signature throw. Fight the CPU around a world map in
+  Arcade mode, or a friend on the same keyboard or on gamepads in Versus mode.
+  The stages have props that wobble, tumble and smash.
+grade: stable
+confinement: strict
+license: Apache-2.0
+contact: quietbyte.2026@gmail.com
+website: https://github.com/quietbytehq/dangal
+source-code: https://github.com/quietbytehq/dangal
+issues: https://github.com/quietbytehq/dangal/issues
+icon: packaging/dangal.png
+
+apps:
+  dangal:
+    command: opt/dangal/Dangal.x86_64
+    desktop: usr/share/applications/dangal.desktop
+    extensions: [gnome]
+    plugs:
+      - opengl
+      - audio-playback
+      - joystick
+
+parts:
+  dangal:
+    # the same .deb that is attached to the GitHub release (fetched by the workflow)
+    plugin: dump
+    source: dist/dangal.deb
+    source-type: deb
+    override-build: |
+      craftctl default
+      sed -i 's|^Icon=.*|Icon=${SNAP}/usr/share/icons/hicolor/256x256/apps/dangal.png|' \
+        "$CRAFT_PART_INSTALL/usr/share/applications/dangal.desktop"

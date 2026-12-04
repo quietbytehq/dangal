@@ -1,0 +1,95 @@
+name: Snap Store
+
+# Packages a published GitHub release as a snap and uploads it to the Snap Store.
+# Runs after every release (called from release.yml), or by hand for any release tag.
+# Uploading needs the repository secret SNAPCRAFT_STORE_CREDENTIALS; without it the
+# snap is only built and kept as a download on the run page.
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release to package, e.g. v0.8.1"
+        required: true
+      channel:
+        description: "Snap Store channel: edge, beta, candidate or stable"
+        required: false
+        default: "edge"
+  workflow_call:
+    inputs:
+      tag:
+        required: true
+        type: string
+      channel:
+        required: false
+        type: string
+        default: "edge"
+    secrets:
+      SNAPCRAFT_STORE_CREDENTIALS:
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  snap:
+    runs-on: ubuntu-24.04
+    env:
+      TAG: ${{ inputs.tag }}
+      CHANNEL: ${{ inputs.channel }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4.4.0
+        with:
+          persist-credentials: false
+
+      - name: Fetch the released .deb
+        run: |
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::the tag must look like v1.2.3"; exit 1; }
+          [[ "$CHANNEL" =~ ^(edge|beta|candidate|stable)$ ]] || { echo "::error::unknown channel"; exit 1; }
+          VER="${TAG#v}"
+          base="https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG"
+          mkdir -p dist
+          curl -fsSL -o "dist/dangal_${VER}_amd64.deb" "$base/dangal_${VER}_amd64.deb"
+          # check it against the release's checksum file when the release has one
+          if curl -fsSL -o dist/SHA256SUMS.txt "$base/SHA256SUMS.txt"; then
+            (cd dist && sha256sum -c --ignore-missing SHA256SUMS.txt)
+          fi
+          mv "dist/dangal_${VER}_amd64.deb" dist/dangal.deb
+          sed -i "s/^version:.*/version: \"$VER\"/" snap/snapcraft.yaml
+          grep '^version' snap/snapcraft.yaml
+
+      - name: Build the snap
+        id: build
+        uses: snapcore/action-build@3bdaa03e1ba6bf59a65f84a751d943d549a54e79  # v1.3.0
+
+      - name: Keep the snap as a download
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4.6.2
+        with:
+          name: dangal-snap
+          path: ${{ steps.build.outputs.snap }}
+
+      - name: Is there a Snap Store login?
+        id: store
+        env:
+          SNAPCRAFT_STORE_CREDENTIALS: ${{ secrets.SNAPCRAFT_STORE_CREDENTIALS }}
+        run: |
+          if [ -n "$SNAPCRAFT_STORE_CREDENTIALS" ]; then
+            echo "login=yes" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::No SNAPCRAFT_STORE_CREDENTIALS secret in this repository: the snap was built but not uploaded."
+          fi
+
+      - name: Upload to the Snap Store
+        if: steps.store.outputs.login == 'yes'
+        uses: snapcore/action-publish@214b86e5ca036ead1668c79afb81e550e6c54d40  # v1.2.0
+        env:
+          SNAPCRAFT_STORE_CREDENTIALS: ${{ secrets.SNAPCRAFT_STORE_CREDENTIALS }}
+        with:
+          snap: ${{ steps.build.outputs.snap }}
+          release: ${{ inputs.channel }}
+
+      - name: Update the store listing (icon, summary, description)
+        if: steps.store.outputs.login == 'yes'
+        env:
+          SNAPCRAFT_STORE_CREDENTIALS: ${{ secrets.SNAPCRAFT_STORE_CREDENTIALS }}
+          SNAP_FILE: ${{ steps.build.outputs.snap }}
+        run: snapcraft upload-metadata --force "$SNAP_FILE"
