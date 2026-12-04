@@ -403,6 +403,11 @@ func _shots() -> void:
 	var args := OS.get_cmdline_user_args()
 	var dir: String = args[args.find("--shots") + 1] if args.size() > args.find("--shots") + 1 else "/tmp/shots"
 	DirAccess.make_dir_recursive_absolute(dir)
+	# keep the screenshots out of the game itself: without this marker the export that
+	# follows a test run imports them and packs them into the build
+	var marker := FileAccess.open(dir.path_join(".gdignore"), FileAccess.WRITE)
+	if marker:
+		marker.close()
 	_enter_title()
 	_shot_n = 0
 	var snap := func(label: String) -> void:
