@@ -1,7 +1,7 @@
 extends Node2D
 ## DANGAL — game flow:
 ## title -> character select -> stage select -> versus close-ups -> rounds (intro, fight, ko)
-## -> victory close-ups. Also: pause menu, hit-stop, combo counter, ultra meter + cut-in,
+## -> victory close-ups. Also: pause menu, hit-stop, combo counter, ultra meter + in-fight ultra name,
 ## animated stage backgrounds, CPU difficulty.
 
 const GAME_TITLE := "DANGAL"
@@ -125,6 +125,9 @@ var _match_time := 0.0
 var _faces := {}
 var _ultra_user: Fighter
 var _ultra_t := -1.0
+var _ultra_text_t := -1.0     # the ultra's name slams onto the screen over the fight
+var _ultra_text := ""
+var _ultra_col := Color(1.0, 0.8, 0.3)
 var _champ: Fighter
 var _help_open := false
 var _shot_n := 0
@@ -270,6 +273,8 @@ func _ready() -> void:
 		_smoke_test()
 	elif "--shots" in OS.get_cmdline_user_args():
 		_shots()
+	elif "--fx-shots" in OS.get_cmdline_user_args():
+		_fx_shots()
 	else:
 		_enter_title()
 
@@ -399,6 +404,68 @@ func _mem_report(label: String) -> void:
 
 ## CI screenshot tour (needs a real renderer, e.g. under xvfb): plays the real flow
 ## CPU vs CPU and saves PNGs to the folder given after --shots.
+## Developer check: every fighter's special, kick special and ultra, a few frames each.
+##   -- --fx-shots <dir> [fighter ids...]
+func _fx_shots() -> void:
+	var args := OS.get_cmdline_user_args()
+	var at := args.find("--fx-shots")
+	var dir: String = args[at + 1] if args.size() > at + 1 else "/tmp/fxshots"
+	var only: Array = Array(args.slice(at + 2))
+	DirAccess.make_dir_recursive_absolute(dir)
+	FileAccess.open(dir + "/.gdignore", FileAccess.WRITE)
+	var snap := func(shot_name: String) -> void:
+		await RenderingServer.frame_post_draw
+		get_viewport().get_texture().get_image().save_png("%s/%s.png" % [dir, shot_name])
+	var wait := func(sec: float) -> void:
+		# game time, so the frames land on the same moments however slowly this machine draws
+		await get_tree().create_timer(sec * Engine.time_scale, true, false, false).timeout
+	for i in Characters.ROSTER.size():
+		var id: String = Characters.ROSTER[i]
+		if not only.is_empty() and not id in only:
+			continue
+		_clear_match()
+		_set_stage(i % STAGES.size())
+		_cursor = {1: i, 2: (i + 1) % Characters.ROSTER.size()}
+		p2_cpu = true
+		_arcade = false
+		_start_match()
+		await wait.call(4.2)
+		p2.cpu = false
+		p2.locked = true
+		p1.position.x = 420.0
+		p2.position.x = 820.0
+		p1.reset_physics_interpolation()
+		p2.reset_physics_interpolation()
+		await snap.call("%s_idle" % id)
+		p1._start_special()
+		for k in 4:
+			await wait.call(p1.special_time * 0.28)
+			await snap.call("%s_special_%d" % [id, k])
+		await wait.call(1.0)
+		p1._set_idle()
+		p1._start_kick_special()
+		for k in 3:
+			await wait.call(0.22)
+			await snap.call("%s_kickspecial_%d" % [id, k])
+		await wait.call(1.2)
+		p1._set_idle()
+		p1.position.x = 420.0
+		p2.health = p2.max_health
+		p1.meter = Fighter.METER_MAX
+		p1._request_ultra()
+		for k in 12:
+			await wait.call(0.12 if k < 3 else p1.ultra_time / 9.0)
+			await snap.call("%s_ultra_%02d" % [id, k])
+		await wait.call(1.0)
+		# and the other fighter's knockdown
+		p2.take_hit(5000, 300.0, 0.5, p1.facing)
+		for k in 6:
+			await wait.call(0.22)
+			await snap.call("%s_ko_%d" % [p2.char_id, k])
+	print("FX SHOTS DONE")
+	get_tree().quit()
+
+
 func _shots() -> void:
 	var args := OS.get_cmdline_user_args()
 	var dir: String = args[args.find("--shots") + 1] if args.size() > args.find("--shots") + 1 else "/tmp/shots"
@@ -542,7 +609,7 @@ func _shots() -> void:
 		await snap.call("s%d_ko" % st)
 		await wait.call(3.4)
 		await snap.call("s%d_after_ko" % st)
-		await wait.call(1.2)
+		await wait.call(2.6)
 		await snap.call("s%d_victory_a" % st)
 		await wait.call(3.5)
 		await snap.call("s%d_victory_b" % st)
@@ -609,26 +676,26 @@ func _process_title() -> void:
 		return
 	if _pressed("p1_up") or _pressed("p2_up"):
 		_menu_idx = (_menu_idx - 1 + TITLE_ITEMS.size()) % TITLE_ITEMS.size()
-		Sound.sfx("whoosh", -12.0)
+		Sound.sfx("menu_move", -4.0, 0.0)
 	elif _pressed("p1_down") or _pressed("p2_down"):
 		_menu_idx = (_menu_idx + 1) % TITLE_ITEMS.size()
-		Sound.sfx("whoosh", -12.0)
+		Sound.sfx("menu_move", -4.0, 0.0)
 	elif _pressed("p1_punch") or _pressed("start"):
 		match TITLE_ITEMS[_menu_idx]:
 			"ARCADE":
 				p2_cpu = true
 				_arcade = true
-				Sound.sfx("punch")
+				Sound.sfx("menu_select", -5.0, 0.0)
 				_enter_select()
 			"VERSUS":
 				p2_cpu = false
 				_arcade = false
-				Sound.sfx("punch")
+				Sound.sfx("menu_select", -5.0, 0.0)
 				_enter_select()
 			"OPTIONS":
 				_options_open = true
 				_opt_idx = 0
-				Sound.sfx("block", -6.0)
+				Sound.sfx("menu_select", -5.0, 0.0)
 			"HOW TO PLAY":
 				_open_help()
 			"QUIT":
@@ -643,10 +710,10 @@ func _process_options() -> void:
 	var step := int(_pressed("p1_right") or _pressed("p2_right")) - int(_pressed("p1_left") or _pressed("p2_left"))
 	if _pressed("p1_up") or _pressed("p2_up"):
 		_opt_idx = (_opt_idx - 1 + OPTION_ITEMS.size()) % OPTION_ITEMS.size()
-		Sound.sfx("whoosh", -12.0)
+		Sound.sfx("menu_move", -4.0, 0.0)
 	elif _pressed("p1_down") or _pressed("p2_down"):
 		_opt_idx = (_opt_idx + 1) % OPTION_ITEMS.size()
-		Sound.sfx("whoosh", -12.0)
+		Sound.sfx("menu_move", -4.0, 0.0)
 	elif item == "BACK" and (_pressed("p1_punch") or _pressed("start")):
 		_close_options()
 	elif step != 0 or _pressed("p1_punch") or _pressed("start"):
@@ -664,13 +731,13 @@ func _process_options() -> void:
 			"SOUND":
 				vol_sound = (vol_sound + 1) % 11 if wrap else clampi(vol_sound + step, 0, 10)
 		_apply_settings()
-		Sound.sfx("block", -6.0)
+		Sound.sfx("menu_move", -4.0, 0.0)
 
 
 func _close_options() -> void:
 	_options_open = false
 	_save_settings()
-	Sound.sfx("whoosh", -12.0)
+	Sound.sfx("menu_move", -4.0, 0.0)
 
 
 # ---------------------------------------------------------------- character select
@@ -679,6 +746,7 @@ func _clear_match() -> void:
 	_set_paused(false)
 	_crowd.stop()
 	_ultra_t = -1.0
+	_ultra_text_t = -1.0
 	_ultra_user = null
 	_champ = null
 	for f in [p1, p2]:
@@ -715,16 +783,16 @@ func _select_input(p: int) -> void:
 	var n := Characters.ROSTER.size()
 	if _pressed("p%d_left" % p):
 		_cursor[p] = (_cursor[p] - 1 + n) % n
-		Sound.sfx("whoosh", -10.0)
+		Sound.sfx("menu_move", -4.0, 0.0)
 	elif _pressed("p%d_right" % p):
 		_cursor[p] = (_cursor[p] + 1) % n
-		Sound.sfx("whoosh", -10.0)
+		Sound.sfx("menu_move", -4.0, 0.0)
 	elif _pressed("p%d_up" % p) or _pressed("p%d_down" % p):
 		var step := -SELECT_COLS if _pressed("p%d_up" % p) else SELECT_COLS
 		var nxt: int = _cursor[p] + step
 		if nxt >= 0 and nxt < n:
 			_cursor[p] = nxt
-			Sound.sfx("whoosh", -10.0)
+			Sound.sfx("menu_move", -4.0, 0.0)
 	elif _pressed("p%d_punch" % p) or (p == 1 and _pressed("start")):
 		_locked_in[p] = true
 		var id: String = Characters.ROSTER[_cursor[p]]
@@ -778,13 +846,13 @@ func _process_stage() -> void:
 	if _pressed("p1_left") or _pressed("p1_right"):
 		var dir := 1 if _pressed("p1_right") else -1
 		_set_stage((stage_idx + dir + STAGES.size()) % STAGES.size())
-		Sound.sfx("whoosh", -10.0)
+		Sound.sfx("menu_move", -4.0, 0.0)
 	elif _pressed("p1_kick") or _pressed("back"):
 		_locked_in[1] = false
 		_locked_in[2] = false
 		phase = "select"
 	elif phase_time > 0.2 and (_pressed("p1_punch") or _pressed("start")):
-		Sound.sfx("punch")
+		Sound.sfx("menu_select", -5.0, 0.0)
 		phase = "versus"
 		phase_time = 0.0
 		_cues.clear()
@@ -890,6 +958,7 @@ func _start_round() -> void:
 	p2.reset_for_round(880.0)
 	clock = ROUND_TIME
 	_ultra_t = -1.0
+	_ultra_text_t = -1.0
 	_ultra_user = null
 	phase = "intro"
 	phase_time = 0.0
@@ -918,6 +987,10 @@ func _process(delta: float) -> void:
 		return
 	phase_time += real
 	_match_time += real
+	if _ultra_text_t >= 0.0:
+		_ultra_text_t += real
+		if _ultra_text_t > ULTRA_TEXT_TIME or not phase in ["fight", "ko"]:
+			_ultra_text_t = -1.0
 	match phase:
 		"title":
 			_process_title()
@@ -968,18 +1041,20 @@ func _process(delta: float) -> void:
 			var match_over: bool = wins[1] >= WINS_NEEDED or wins[2] >= WINS_NEEDED
 			if _round_winner and _cue("celebrate", 1.0):
 				_round_winner.celebrate()
+				if match_over:
+					_round_winner.say("win")     # the one time a fighter speaks outside a special
 			if match_over and _cue("next", 2.0):
 				# a rematch or the next arcade fight opens with the entrance again
 				p1.prepare_clip("intro")
 				p2.prepare_clip("intro")
-			if match_over and _round_winner and _cue("result", 2.6):
+			if match_over and _round_winner and _cue("result", 4.0):
 				banner = _result_text(_round_winner)
 				winner_text = ""
 				if p2_cpu:
 					Sound.announce("you_win" if _round_winner.player == 1 else "you_lose")
 				else:
 					Sound.announce("p%d_wins" % _round_winner.player)
-			if phase_time > (5.2 if match_over else 3.6):
+			if phase_time > (6.4 if match_over else 3.6):
 				if wins[1] >= WINS_NEEDED or wins[2] >= WINS_NEEDED:
 					phase = "victory"
 					phase_time = 0.0
@@ -1082,17 +1157,17 @@ func _process_pause() -> void:
 func _open_help() -> void:
 	_help_open = true
 	_help_page = 0
-	Sound.sfx("punch", -6.0)
+	Sound.sfx("menu_select", -5.0, 0.0)
 
 
 func _process_help() -> void:
 	if _pressed("p1_left") or _pressed("p1_right") or _pressed("p2_left") or _pressed("p2_right"):
 		var step := 1 if (_pressed("p1_right") or _pressed("p2_right")) else -1
 		_help_page = (_help_page + step + HELP_PAGES) % HELP_PAGES
-		Sound.sfx("whoosh", -10.0)
+		Sound.sfx("menu_move", -4.0, 0.0)
 	elif _pressed("p1_kick") or _pressed("p1_punch") or _pressed("start") or _pressed("back"):
 		_help_open = false
-		Sound.sfx("block", -6.0)
+		Sound.sfx("menu_move", -4.0, 0.0)
 
 
 func _draw_help(font: Font) -> void:
@@ -1215,7 +1290,17 @@ func _on_hit(target: Fighter, blocked: bool) -> void:
 		_combo[attacker] = [target.combo, 1.4]
 
 
-# ---------------------------------------------------------------- ultra cut-in
+# ---------------------------------------------------------------- ultra
+
+## The fight never leaves the screen for an ultra: both fighters hold still for a
+## beat while the move's name slams in over them, then the ultra plays out.
+const ULTRA_FREEZE := 0.5
+const ULTRA_TEXT_TIME := 2.1
+const ULTRA_COLORS := {
+	"beam": Color(0.45, 0.82, 1.0), "quake": Color(1.0, 0.7, 0.25), "rush": Color(0.55, 1.0, 0.45),
+	"dragon": Color(1.0, 0.72, 0.2), "lion": Color(1.0, 0.8, 0.3), "avalanche": Color(0.7, 0.9, 1.0),
+	"banshee": Color(0.4, 1.0, 0.6), "crash": Color(0.35, 0.78, 1.0), "stampede": Color(1.0, 0.76, 0.25),
+	"tembo": Color(1.0, 0.84, 0.4)}
 
 func _on_ultra(f: Fighter) -> void:
 	if phase != "fight" or _ultra_t >= 0.0:
@@ -1224,6 +1309,9 @@ func _on_ultra(f: Fighter) -> void:
 		return
 	_ultra_user = f
 	_ultra_t = 0.0
+	_ultra_text_t = 0.0
+	_ultra_text = str(f.def.get("ultra_name", "ULTRA")).to_upper()
+	_ultra_col = ULTRA_COLORS.get(str(f.def.get("ultra", "")), Color(1.0, 0.8, 0.3))
 	f.frozen = true
 	f.opponent.frozen = true
 	Sound.announce("ultra")
@@ -1237,7 +1325,7 @@ func _process_ultra_cutin(real: float) -> void:
 	if f == null or not is_instance_valid(f):
 		_ultra_t = -1.0
 		return
-	if f.frozen and _ultra_t > 1.15:
+	if f.frozen and _ultra_t > ULTRA_FREEZE:
 		f.frozen = false
 		f.begin_ultra()
 	# the opponent is released the moment the ultra's blast comes out
@@ -1313,8 +1401,8 @@ func _draw_hud() -> void:
 	if winner_text != "":
 		_outlined(font, Vector2(0, 400), winner_text, 28, Color.WHITE)
 
-	if _ultra_t >= 0.0 and _ultra_user:
-		_draw_ultra_cutin(font)
+	if _ultra_text_t >= 0.0:
+		_draw_ultra_text()
 
 	if paused:
 		_draw_pause(font)
@@ -2000,22 +2088,61 @@ func _draw_victory(font: Font) -> void:
 		hud.draw_string(font, Vector2(0, 712), hint, HORIZONTAL_ALIGNMENT_CENTER, 1280, 16, Color(1, 1, 1, 0.7))
 
 
-func _draw_ultra_cutin(font: Font) -> void:
-	var f := _ultra_user
-	var t := _ultra_t
-	var a: float = clamp(t / 0.15, 0.0, 1.0) * clamp((1.25 - t) / 0.2, 0.0, 1.0)
-	hud.draw_rect(Rect2(0, 0, 1280, 720), Color(0, 0, 0, 0.55 * a))
-	# diagonal band with the fighter's close-up sweeping across
-	var band := Rect2(0, 200, 1280, 280)
-	hud.draw_rect(band, Color(0.05, 0.02, 0.1, 0.85 * a))
-	var dir := 1.0 if f.player == 1 else -1.0
-	var x: float = lerp(-700.0, 300.0, clamp(t / 0.35, 0.0, 1.0)) if dir > 0 \
-			else lerp(1980.0, 980.0, clamp(t / 0.35, 0.0, 1.0)) - 700.0
-	_portrait(f.char_id, "callout", Rect2(x, 200, 700, 280),
-			_mirror_for(f.char_id, "callout", 1 if dir > 0 else -1), Color(1, 1, 1, a))
-	hud.draw_line(Vector2(0, 200), Vector2(1280, 200), Color(0.3, 0.9, 1.0, a), 4.0)
-	hud.draw_line(Vector2(0, 480), Vector2(1280, 480), Color(0.3, 0.9, 1.0, a), 4.0)
-	_neon(font, Vector2(0, 560), str(f.def.get("ultra_name", "ULTRA")), 72, Color(0.4, 0.95, 1.0, a))
+func _draw_ultra_text() -> void:
+	var t := _ultra_text_t
+	var a: float = clampf(t / 0.05, 0.0, 1.0) * clampf((ULTRA_TEXT_TIME - t) / 0.3, 0.0, 1.0)
+	var col := _ultra_col
+	var land: float = clampf(t / 0.2, 0.0, 1.0)             # 0 flying in, 1 landed
+	var slam: float = 1.0 + 2.2 * pow(1.0 - land, 3.0) + 0.03 * maxf(t - 0.2, 0.0)
+	var flash: float = clampf(1.0 - (t - 0.2) / 0.3, 0.0, 1.0) if t >= 0.2 else 0.0
+	var font := _disp_font
+	var size := 138
+	var w: float = font.get_string_size(_ultra_text, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
+	if w > 1080.0:
+		size = int(size * 1080.0 / w)
+		w = font.get_string_size(_ultra_text, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
+	var base := Vector2(-w * 0.5, (font.get_ascent(size) - font.get_descent(size)) * 0.5)
+	var half_h: float = size * 0.5
+
+	# the hit of the name landing lights the whole scene for an instant
+	if flash > 0.0:
+		hud.draw_rect(Rect2(0, 0, 1280, 720), Color(col.r, col.g, col.b, 0.16 * flash * a))
+
+	hud.draw_set_transform(Vector2(640, 228), deg_to_rad(-3.0), Vector2.ONE)
+	# a soft streak behind the name that thins out to nothing at both ends
+	var reach: float = lerpf(200.0, 760.0, clampf(t / 0.25, 0.0, 1.0))
+	var dark := Color(0, 0, 0, 0.5 * a)
+	var none := Color(0, 0, 0, 0)
+	for side in [-1.0, 1.0]:
+		hud.draw_polygon(PackedVector2Array([Vector2(0, -half_h * 0.78), Vector2(side * reach, -half_h * 0.2),
+				Vector2(side * reach, half_h * 0.2), Vector2(0, half_h * 0.78)]),
+				PackedColorArray([dark, none, none, dark]))
+	var line := Color(col.r, col.g, col.b, 0.9 * a)
+	var line0 := Color(col.r, col.g, col.b, 0.0)
+	for yy in [-half_h * 0.86, half_h * 0.86]:
+		for side in [-1.0, 1.0]:
+			hud.draw_polygon(PackedVector2Array([Vector2(0, yy - 2.5), Vector2(side * reach * 0.82, yy - 0.5),
+					Vector2(side * reach * 0.82, yy + 0.5), Vector2(0, yy + 2.5)]),
+					PackedColorArray([line, line0, line0, line]))
+
+	hud.draw_set_transform(Vector2(640, 228), deg_to_rad(-3.0), Vector2(slam, slam))
+	var deep := Color(col.r * 0.32, col.g * 0.2, col.b * 0.22, a)
+	var fill: Color = col.lerp(Color.WHITE, 0.5).lerp(Color.WHITE, flash)
+	fill.a = a
+	hud.draw_string(font, base + Vector2(8, 11), _ultra_text, HORIZONTAL_ALIGNMENT_LEFT, -1, size, Color(0, 0, 0, 0.5 * a))
+	hud.draw_string_outline(font, base, _ultra_text, HORIZONTAL_ALIGNMENT_LEFT, -1, size, 22, Color(0.03, 0.02, 0.04, a))
+	hud.draw_string_outline(font, base, _ultra_text, HORIZONTAL_ALIGNMENT_LEFT, -1, size, 10, deep)
+	hud.draw_string(font, base + Vector2(0, 5), _ultra_text, HORIZONTAL_ALIGNMENT_LEFT, -1, size, Color(col.r, col.g, col.b, a))
+	hud.draw_string(font, base, _ultra_text, HORIZONTAL_ALIGNMENT_LEFT, -1, size, fill)
+	hud.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+	# small spaced caption above the name
+	var cap := "ULTRA ATTACK"
+	var ca: float = a * clampf((t - 0.15) / 0.15, 0.0, 1.0)
+	var cw: float = _caps_font.get_string_size(cap, HORIZONTAL_ALIGNMENT_LEFT, -1, 20).x
+	var cy: float = 228.0 - half_h - 12.0
+	hud.draw_string_outline(_caps_font, Vector2(640 - cw * 0.5, cy), cap, HORIZONTAL_ALIGNMENT_LEFT, -1, 20, 6, Color(0, 0, 0, 0.85 * ca))
+	hud.draw_string(_caps_font, Vector2(640 - cw * 0.5, cy), cap, HORIZONTAL_ALIGNMENT_LEFT, -1, 20, Color(1, 1, 1, ca))
 
 
 func _health_bar(r: Rect2, f: Fighter, right_side: bool) -> void:

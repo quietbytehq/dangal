@@ -429,7 +429,6 @@ func _airborne(delta: float) -> void:
 			_play(air, _length(air) / float(attacks[air]["time"]))
 			_sprite.frame = int(clampf(p, 0.0, 0.4) * _counts[air])
 			Sound.sfx("whoosh", -4.0)
-			say("jab_shout" if air == "jump_punch" else "kick_shout", 0.5)
 
 
 func _jump_lift() -> float:
@@ -448,7 +447,9 @@ func _extra_lift() -> float:
 	return sin(p * PI) * H * EXTRA_JUMP
 
 
-func _start_attack(atk_name: String, shout := true) -> void:
+## Fighters stay quiet on ordinary punches and kicks: they only call out their
+## special moves and ultra, and speak when they win.
+func _start_attack(atk_name: String) -> void:
 	state = atk_name
 	hit_landed = false
 	_hits_done = 0
@@ -456,16 +457,10 @@ func _start_attack(atk_name: String, shout := true) -> void:
 	_props_hit.clear()
 	_play(atk_name, _length(atk_name) / float(attacks[atk_name]["time"]))
 	Sound.sfx("whoosh", -4.0)
-	if not shout:
-		return
-	if atk_name in ["jab", "crouch_punch"]:
-		say("jab_shout", 0.45)
-	else:
-		say("kick_shout", 0.6)
 
 
 func _start_kick_special() -> void:
-	_start_attack("kick_special", false)
+	_start_attack("kick_special")
 	kick_special_cd = KICK_SPECIAL_COOLDOWN
 	say("kick_special_shout")
 	if char_id == "rustam":

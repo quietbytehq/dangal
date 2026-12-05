@@ -142,27 +142,62 @@ func _rush(delta: float, f: Fighter, o: Fighter) -> void:
 		queue_free()
 
 
+## Soft-edged light for the engine-drawn part of an ultra, so nothing shows a ruler-straight edge.
+static var _band_tex: GradientTexture2D      # fades to nothing above and below
+static var _glow_tex: GradientTexture2D      # round, fades to nothing at the rim
+
+
+static func _soft_textures() -> void:
+	if _band_tex != null:
+		return
+	var g := Gradient.new()
+	g.offsets = PackedFloat32Array([0.0, 0.3, 0.5, 0.7, 1.0])
+	g.colors = PackedColorArray([Color(1, 1, 1, 0), Color(1, 1, 1, 0.55), Color(1, 1, 1, 1),
+			Color(1, 1, 1, 0.55), Color(1, 1, 1, 0)])
+	_band_tex = GradientTexture2D.new()
+	_band_tex.gradient = g
+	_band_tex.width = 4
+	_band_tex.height = 64
+	_band_tex.fill_from = Vector2(0, 0)
+	_band_tex.fill_to = Vector2(0, 1)
+	var rg := Gradient.new()
+	rg.offsets = PackedFloat32Array([0.0, 0.45, 1.0])
+	rg.colors = PackedColorArray([Color(1, 1, 1, 1), Color(1, 1, 1, 0.45), Color(1, 1, 1, 0)])
+	_glow_tex = GradientTexture2D.new()
+	_glow_tex.gradient = rg
+	_glow_tex.width = 128
+	_glow_tex.height = 128
+	_glow_tex.fill = GradientTexture2D.FILL_RADIAL
+	_glow_tex.fill_from = Vector2(0.5, 0.5)
+	_glow_tex.fill_to = Vector2(1.0, 0.5)
+
+
 func _draw() -> void:
 	if owner_fighter == null or not is_instance_valid(owner_fighter):
 		return
+	_soft_textures()
 	# simple glow fallback, also adds punch under the video effects
 	if kind in ["beam", "dragon", "banshee", "crash"]:
 		var r := _beam_rect()
 		var a := clampf((BEAM_TIME - t) / 0.3, 0.0, 1.0)
-		var core := Rect2(r.position.x, _y - r.size.y * 0.18, r.size.x, r.size.y * 0.36)
 		var glow := Color(1.0, 0.75, 0.25) if kind == "dragon" else (Color(0.3, 1.0, 0.5) if kind == "banshee" else Color(0.4, 0.7, 1.0))
 		var hot := Color(1.0, 0.95, 0.7) if kind == "dragon" else (Color(0.85, 1.0, 0.9) if kind == "banshee" else Color(0.85, 0.95, 1.0))
-		draw_rect(r, Color(glow, 0.18 * a))
-		draw_rect(core, Color(hot, 0.55 * a))
+		var halo := Rect2(r.position.x, _y - r.size.y * 1.1, r.size.x, r.size.y * 2.2)
+		var core := Rect2(r.position.x, _y - r.size.y * 0.42, r.size.x, r.size.y * 0.84)
+		draw_texture_rect(_band_tex, halo, false, Color(glow, 0.34 * a))
+		draw_texture_rect(_band_tex, core, false, Color(hot, 0.7 * a))
 	elif kind in ["rush", "lion", "tembo"]:
-		# green-gold (or all-gold) streak trailing behind the charge
+		# green-gold (or all-gold) streak trailing behind the charge, fading out behind him
 		if _hit or t >= RUSH_TIME:
 			return
 		var f := owner_fighter
-		var left: float = f.position.x - f.H * 1.2 if _dir > 0 else f.position.x
-		var trail := Color(1.0, 0.7, 0.2, 0.24) if kind in ["lion", "tembo"] else Color(0.35, 1.0, 0.35, 0.22)
-		draw_rect(Rect2(left, f.position.y - f.H * 0.72, f.H * 1.2, f.H * 0.5), trail)
-		draw_rect(Rect2(left, f.position.y - f.H * 0.55, f.H * 1.2, f.H * 0.16), Color(1.0, 0.95, 0.4, 0.35))
+		var trail := Color(1.0, 0.7, 0.2, 0.4) if kind in ["lion", "tembo"] else Color(0.35, 1.0, 0.35, 0.36)
+		var mid := Vector2(f.position.x - _dir * f.H * 0.55, f.position.y - f.H * 0.47)
+		draw_texture_rect(_glow_tex, Rect2(mid.x - f.H * 1.0, mid.y - f.H * 0.42, f.H * 2.0, f.H * 0.84), false, trail)
+		draw_texture_rect(_glow_tex, Rect2(mid.x - f.H * 0.8, mid.y - f.H * 0.13, f.H * 1.6, f.H * 0.26), false,
+				Color(1.0, 0.95, 0.4, 0.5))
 	else:
-		var c := Color(0.75, 0.9, 1.0, 0.3) if kind == "avalanche" else Color(1.0, 0.8, 0.3, 0.25)
-		draw_circle(Vector2(_wave_x, owner_fighter.floor_y - 30.0), 60.0 if kind != "avalanche" else 85.0, c)
+		var c := Color(0.75, 0.9, 1.0, 0.5) if kind == "avalanche" else Color(1.0, 0.8, 0.3, 0.45)
+		var rad: float = 95.0 if kind != "avalanche" else 130.0
+		var at := Vector2(_wave_x, owner_fighter.floor_y - 30.0)
+		draw_texture_rect(_glow_tex, Rect2(at.x - rad * 1.3, at.y - rad, rad * 2.6, rad * 2.0), false, c)
