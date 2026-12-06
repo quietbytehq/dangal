@@ -50,6 +50,13 @@ const THROWS := {
 			"fly": 0.85, "damage": 150, "quake": 16.0, "vfx": "rock_burst"},
 }
 const THROWN_STATES := ["thrown", "down", "getup"]
+## Each fighter's knockdown clip, as a thrower uses it: the frame where he leaves his feet, the frame
+## where he is flat in the air, and the first frame flat on the floor.
+const THROWN_FRAMES := {
+	"rustam": [0, 12, 19], "babasher": [18, 23, 28], "tiago": [2, 11, 15], "meilin": [0, 9, 12],
+	"jameel": [2, 7, 13], "samandar": [7, 13, 20], "finn": [5, 7, 16], "laxman": [9, 13, 25],
+	"buck": [0, 7, 15], "lekan": [0, 8, 12],
+}
 const EXTRA_JUMP := 0.4       # extra jump height on top of the clip's own, in body heights
 const WALK_BOOST := 1.2       # extra walking speed on top of the global game speed
 const JUMP_DRIFT := 2.1       # sideways jump speed, in walk speeds: enough to jump over the opponent
@@ -648,7 +655,8 @@ func get_thrown(by: Fighter) -> void:
 	vel = Vector2.ZERO
 	_blockstun = 0.0
 	z_index = by.z_index + 1
-	_hold_pose("hit", 0.5)
+	prepare_clip("knockdown")
+	_hold_pose("hit", 0.1)
 	say("hurt1", 1.0)
 
 
@@ -714,34 +722,39 @@ func _throwing(_delta: float) -> void:
 
 ## The throw clip shows him seize the opponent, heave him overhead and slam him down in front.
 ## The victim rides those hands: beats = when the clip grabs, has him overhead, lets go, and he lands.
+## He is not a stiff figure being moved about: he flinches when seized, is swept off his feet onto
+## his back as he is hoisted (the falling frames of his own knockdown clip), kicks and twists while
+## he is held up, and comes down flat, where the knockdown clip carries straight on.
 func _throw_with_clip(v: Fighter, th: Dictionary) -> void:
 	var beats: Array = th.get("beats", THROW_BEATS)
 	var q := clampf(_throw_t / THROW_CLIP_TIME, 0.0, 1.0)
 	var near := H * 0.36
-	var dx := near
-	var lift := 0.0
-	var rot := 0.0
+	var fall: Array = v._thrown_frames()       # knockdown frames: leaving his feet, flat in the air, flat on the floor
+	var grip := Vector2(position.x + facing * near, floor_y - v.H * 0.5)             # seized, chest to chest
+	var above := Vector2(position.x + facing * H * 0.04, floor_y - H * 1.2 - v.H * 0.08)   # lying on his raised hands
+	var drop_x := clampf(position.x + facing * H * 0.62, bounds.x, bounds.y)        # where his feet point lands
 	if q < beats[0]:
-		# reaching in: he is pulled into the grip
-		dx = lerpf(_throw_from, near, smoothstep(0.0, 1.0, q / beats[0]))
+		# reaching in: he is pulled into the grip and flinches
+		var u := q / float(beats[0])
+		v._hold_pose("hit", lerpf(0.1, 0.5, u))
+		v._carry(position.x + facing * lerpf(_throw_from, near, smoothstep(0.0, 1.0, u)), Vector2.INF, 0.0)
 	elif q < beats[1]:
-		# heaved up until he lies flat above the thrower's head
+		# hoisted: his feet leave the floor and he tips onto his back on the thrower's hands
 		var u := smoothstep(0.0, 1.0, (q - float(beats[0])) / (float(beats[1]) - float(beats[0])))
-		dx = lerpf(near, H * 0.04, u)
-		lift = H * 0.72 * u
-		rot = -facing * PI * 0.5 * u
+		v._hold_frame("knockdown", int(round(lerpf(fall[0], fall[1], u))))
+		var c := grip.lerp(above, u) + Vector2(facing * H * 0.2 * sin(u * PI), 0.0)
+		v._carry(grip.x, c, -facing * 0.3 * sin(u * PI))
 	elif q < beats[2]:
-		# held up there for a beat
-		dx = H * 0.04
-		lift = H * 0.72
-		rot = -facing * PI * 0.5
+		# held up there for a beat: he kicks and twists
+		v._hold_frame("knockdown", int(fall[1]) + int(round(sin(_time * 24.0))))
+		v._carry(grip.x, above + Vector2(0.0, H * 0.02 * sin(_time * 26.0)), 0.1 * sin(_time * 17.0))
 	else:
-		# driven down onto his back in front of the thrower
+		# driven down flat in front of the thrower
 		var u := clampf((q - float(beats[2])) / (float(beats[3]) - float(beats[2])), 0.0, 1.0)
-		dx = lerpf(H * 0.04, H * 0.95, u)
-		lift = H * 0.72 * (1.0 - u * u)
-		rot = -facing * PI * 0.5 * (1.0 + 0.25 * u)
-	v._place_thrown(position.x + facing * dx, lift, rot)
+		v._hold_frame("knockdown", int(round(lerpf(fall[1], fall[2], u * u))))
+		var rest := Vector2(drop_x, floor_y) + v._frame_centre() * Vector2(v._visual.scale.x, 1.0)
+		var c := Vector2(lerpf(above.x, rest.x, pow(u, 0.7)), lerpf(above.y, rest.y, u * u))
+		v._carry(drop_x, c, facing * 0.35 * sin(u * PI))
 	if q >= beats[3]:
 		_throw_land(v, th)
 
@@ -767,6 +780,41 @@ func _place_thrown(x: float, lift: float, rot: float) -> void:
 	_visual.position = pivot - pivot.rotated(rot) + Vector2(0, -lift)
 
 
+func _thrown_frames() -> Array:
+	var n := int(_counts.get("knockdown", 1))
+	return THROWN_FRAMES.get(char_id, [0, int(n * 0.4), int(n * 0.6)])
+
+
+func _hold_frame(anim: String, index: int) -> void:
+	SpriteLibrary.add_anim(_data, anim)
+	_sprite.play(anim)
+	_sprite.pause()
+	_sprite.frame = clampi(index, 0, int(_counts.get(anim, 1)) - 1)
+
+
+## Where the visible part of the frame now showing sits, measured from the feet point (not flipped).
+func _frame_centre() -> Vector2:
+	var tex := _sprite.sprite_frames.get_frame_texture(_sprite.animation, _sprite.frame)
+	if tex is AtlasTexture:
+		var at := tex as AtlasTexture
+		return at.margin.position + at.region.size * 0.5 + _sprite.offset
+	return Vector2(0, -H * 0.5)
+
+
+## Called on the victim by the thrower each frame while a throw clip plays: feet point at x on the
+## floor, the middle of his body at `centre` on screen, turned by rot. Vector2.INF = standing as he is.
+func _carry(x: float, centre: Vector2, rot: float) -> void:
+	position.x = clampf(x, bounds.x, bounds.y)
+	position.y = floor_y
+	if centre == Vector2.INF:
+		_visual.rotation = 0.0
+		_visual.position = Vector2.ZERO
+		return
+	var c := _frame_centre() * Vector2(_visual.scale.x, 1.0)
+	_visual.rotation = rot
+	_visual.position = centre - position - c.rotated(rot)
+
+
 func land_from_throw(damage: int) -> void:
 	_visual.rotation = 0.0
 	_visual.position = Vector2.ZERO
@@ -782,13 +830,14 @@ func land_from_throw(damage: int) -> void:
 	if health <= 0:
 		state = "ko"
 		_play("knockdown", 2.0)
+		_sprite.frame = int(_thrown_frames()[2])
 		say("ko_cry")
 		knocked_out.emit(self)
 	else:
 		state = "down"
-		# start the fall clip near its end so he's already flat on the floor
+		# carry on with the fall clip from where he is already flat on the floor
 		_play("knockdown", 1.6)
-		_sprite.frame = int(_counts.get("knockdown", 1) * 0.55)
+		_sprite.frame = int(_thrown_frames()[2])
 
 
 func _update_tint() -> void:

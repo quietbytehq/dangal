@@ -445,8 +445,8 @@ func _fx_shots() -> void:
 			await wait.call(0.1)
 			if p1._can_throw():
 				p1._start_throw()
-				for k in 7:
-					await wait.call(Fighter.THROW_CLIP_TIME / 7.5)
+				for k in 12:
+					await wait.call(Fighter.THROW_CLIP_TIME / 11.0)
 					await snap.call("%s_throw_%d" % [id, k])
 				await wait.call(1.6)
 			p1._set_idle()
