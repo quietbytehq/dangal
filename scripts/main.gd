@@ -6,7 +6,7 @@ extends Node2D
 
 const GAME_TITLE := "DANGAL"
 ## Overall fight speed: 1.0 is the clips' natural pace; higher is snappier arcade action.
-const GAME_SPEED := 1.3
+const GAME_SPEED := 1.04
 const FLOOR_Y := 640.0
 const ROUND_TIME := 99.0
 const WINS_NEEDED := 2
@@ -85,6 +85,7 @@ const HELP_MOVES := [
 	["Block", "Hold Back (away from your opponent). Hold Back + Down to block crouching"],
 	["Special", "Special   or   Down, Down-Forward, Forward + Punch"],
 	["Kick special", "Forward + Special   or   Down, Down-Forward, Forward + Kick"],
+	["Leaping special", "Down + Special  (fighters with a rising or flying move)"],
 	["Throw", "Up close: Forward + Punch  (every fighter has his own slam)"],
 	["Ultra", "Fill the blue meter, then press Ultra"],
 ]
@@ -118,8 +119,6 @@ const ART_KEEP := 6
 ## Country flag per fighter (assets/flags/<code>.png)
 var _flags := {}
 var _logo_tex: Texture2D
-## Speech bubbles over fighters during a match: [{"f": Fighter, "text": String, "until": float}]
-var _bubbles: Array = []
 var _match_time := 0.0
 ## Small square face per fighter for the select grid (tools/make_faces.py)
 var _faces := {}
@@ -759,7 +758,6 @@ func _clear_match() -> void:
 			n.queue_free()
 	banner = ""
 	winner_text = ""
-	_bubbles.clear()
 	_cues.clear()
 
 
@@ -940,7 +938,6 @@ func _spawn(p: int, id: String, tint: Color, pitch: float) -> Fighter:
 	f.landed_hit.connect(_on_hit)
 	f.quake.connect(func(amount: float): shake = max(shake, amount))
 	f.ultra_requested.connect(_on_ultra)
-	f.threw.connect(func(who: Fighter, move_name: String): _bubble(who, move_name + "!", 1.3))
 	return f
 
 
@@ -1010,12 +1007,6 @@ func _process(delta: float) -> void:
 				# Jameel takes off his papakha before the first round
 				p1.play_intro(2.7)
 				p2.play_intro(2.7)
-			if round_num == 1 and _cue("bismillah", 0.6):
-				# shown once, at the start of the fight, as a speech bubble
-				for f in [p1, p2]:
-					var line: String = f.def.get("fight_start_text", "")
-					if line != "":
-						_bubble(f, line, 2.2)
 			if _cue("round", 1.3 if round_num == 1 else 0.2):
 				var final := banner == "FINAL ROUND"
 				Sound.announce("final_round" if final else ("round1" if round_num == 1 else "round2"))
@@ -1193,8 +1184,8 @@ func _draw_help(font: Font) -> void:
 						-1, 24 if c == 0 else 22, Color.WHITE if c == 0 else Color(1, 0.9, 0.6))
 	elif _help_page == 1:
 		for r in HELP_MOVES.size():
-			var y := 195.0 + r * 42.0
-			hud.draw_rect(Rect2(70, y - 30, 1140, 40), Color(1, 1, 1, 0.04 if r % 2 == 0 else 0.0))
+			var y := 192.0 + r * 39.0
+			hud.draw_rect(Rect2(70, y - 28, 1140, 37), Color(1, 1, 1, 0.04 if r % 2 == 0 else 0.0))
 			hud.draw_string(font, Vector2(90, y), HELP_MOVES[r][0], HORIZONTAL_ALIGNMENT_LEFT, -1, 22, Color.WHITE)
 			hud.draw_string(font, Vector2(420, y), HELP_MOVES[r][1], HORIZONTAL_ALIGNMENT_LEFT, -1, 20,
 					Color(1, 0.9, 0.6))
@@ -1395,7 +1386,6 @@ func _draw_hud() -> void:
 			_neon(font, Vector2(x, 190), "%d HITS" % int(_combo[p][0]), 46,
 					Color(1.0, 0.25, 0.8, a), 300, HORIZONTAL_ALIGNMENT_LEFT if p == 1 else HORIZONTAL_ALIGNMENT_RIGHT)
 
-	_draw_bubbles(font)
 	if banner != "":
 		_outlined(font, Vector2(0, 330), banner, 84, Color(1, 0.8, 0.2))
 	if winner_text != "":
@@ -1998,24 +1988,6 @@ func _speech(font: Font, at: Vector2, text: String, width: float, tail_to: Vecto
 	if pop >= 1.0:
 		hud.draw_multiline_string(font, at + Vector2(0, fs), text, HORIZONTAL_ALIGNMENT_CENTER, width, fs,
 				-1, Color(0.08, 0.06, 0.1))
-
-
-## A speech bubble over a fighter's head during the match.
-func _bubble(f: Fighter, text: String, seconds: float) -> void:
-	_bubbles.append({"f": f, "text": text, "from": _match_time, "until": _match_time + seconds})
-
-
-func _draw_bubbles(font: Font) -> void:
-	_bubbles = _bubbles.filter(func(b): return _match_time <= b["until"] and is_instance_valid(b["f"]))
-	for b in _bubbles:
-		var f: Fighter = b["f"]
-		var head: Vector2 = f.get_global_transform_with_canvas().origin + Vector2(0, -f.H * 1.05)
-		var w := 300.0
-		var at := head + Vector2(-w * 0.5 + 60.0 * (1 if f.facing > 0 else -1), -110)
-		at.x = clamp(at.x, 30.0, 1250.0 - w)
-		at.y = max(at.y, 110.0)
-		var pop: float = clamp((_match_time - b["from"]) / 0.12, 0.0, 1.0)
-		_speech(font, at, b["text"], w, head, pop)
 
 
 func _draw_versus(font: Font) -> void:

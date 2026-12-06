@@ -25,6 +25,8 @@ const METER_MAX := 100.0
 ## path = how the victim flies; grab/throw = this fighter's clips for the grab and the follow-through.
 const THROW_RANGE := 0.62      # in body heights, between the two fighters
 const THROW_GRAB := 0.3        # seconds holding the opponent before the throw
+const THROW_CLIP_TIME := 1.35  # seconds a throw takes when the fighter has a proper throw clip
+const THROW_BEATS := [0.2, 0.45, 0.58, 0.8]   # grab, overhead, release, landing: parts of the clip
 const THROWS := {
 	"rustam": {"name": "PAHLAVAN SUPLEX", "path": "behind", "grab": "jab", "throw": "crouch_punch",
 			"fly": 0.75, "damage": 140, "quake": 14.0, "vfx": "rock_burst"},
@@ -52,11 +54,11 @@ const EXTRA_JUMP := 0.4       # extra jump height on top of the clip's own, in b
 const WALK_BOOST := 1.2       # extra walking speed on top of the global game speed
 const JUMP_DRIFT := 2.1       # sideways jump speed, in walk speeds: enough to jump over the opponent
 
-const GROUND_ATTACKS := ["jab", "roundhouse", "crouch_punch", "crouch_kick", "kick_special"]
+const GROUND_ATTACKS := ["jab", "roundhouse", "crouch_punch", "crouch_kick", "kick_special", "leap_special"]
 const AIR_ATTACKS := ["jump_punch", "jump_kick"]
 const AIR_STATES := ["jump", "jump_punch", "jump_kick"]
 const ATTACKING := ["throw", "jab", "roundhouse", "crouch_punch", "crouch_kick", "kick_special",
-		"jump_punch", "jump_kick", "special", "ultra"]
+		"leap_special", "jump_punch", "jump_kick", "special", "ultra"]
 
 # Filled from Characters.DATA in setup()
 var char_id := "rustam"
@@ -119,6 +121,7 @@ var _throw_from := 0.0     # where the victim stood when grabbed, relative to us
 var _cpu_held := {}
 var _cpu_pressed := {}
 var _cpu_timer := 0.0
+var _cpu_retreat := 0.0     # seconds left of backing off to open up space
 
 
 func setup(p: int, id: String, data: Dictionary, tint: Color, pitch := 1.0) -> void:
@@ -278,7 +281,7 @@ func _physics_process(delta: float) -> void:
 		"jump_punch", "jump_kick":
 			_airborne(delta)
 			_attacking()
-		"jab", "roundhouse", "crouch_punch", "crouch_kick", "kick_special":
+		"jab", "roundhouse", "crouch_punch", "crouch_kick", "kick_special", "leap_special":
 			_attacking()
 			_move_during_attack(delta)
 		"special":
@@ -331,6 +334,8 @@ func _grounded(delta: float) -> void:
 	var fwd_held := _held(_forward())
 	if _pressed("ultra") and meter >= METER_MAX and has_anim("ultra"):
 		_request_ultra()
+	elif _pressed("special") and _held("down") and kick_special_cd <= 0.0 and has_leap_special():
+		_start_leap_special()
 	elif _pressed("special") and fwd_held and kick_special_cd <= 0.0 and has_anim("kick_special"):
 		_start_kick_special()
 	elif _pressed("special") and special_cd <= 0.0:
@@ -433,6 +438,11 @@ func _airborne(delta: float) -> void:
 
 func _jump_lift() -> float:
 	## How far above the floor the body is right now: the clip's own arc plus the extra lift.
+	if state == "leap_special":
+		var atk: Dictionary = attacks["leap_special"]
+		var span: Vector2 = atk["active"]
+		var q := clampf((_progress() - span.x * 0.7) / maxf(span.y + 0.12 - span.x * 0.7, 0.01), 0.0, 1.0)
+		return sin(q * PI) * H * float(atk.get("lift", 0.0))
 	if not state in AIR_STATES:
 		return 0.0
 	var p := clampf((_progress() - 0.15) / 0.7, 0.0, 1.0)
@@ -465,6 +475,19 @@ func _start_kick_special() -> void:
 	say("kick_special_shout")
 	if char_id == "rustam":
 		Sound.sfx("spin_whoosh", 0.0, 0.05)
+
+
+## Down + Special: the fighter's leaping move (a rising uppercut, a flying headbutt...),
+## for the fighters who have one. The clip carries the leap; "lift" raises the hit and hurt boxes with it.
+func has_leap_special() -> bool:
+	return attacks.has("leap_special") and has_anim("leap_special")
+
+
+func _start_leap_special() -> void:
+	_start_attack("leap_special")
+	kick_special_cd = KICK_SPECIAL_COOLDOWN
+	say("kick_special_shout")
+	Sound.sfx("spin_whoosh", -1.0, 0.05)
 
 
 ## Speak one of this fighter's voice lines.
@@ -571,7 +594,10 @@ func _start_throw() -> void:
 	_throw_t = 0.0
 	_throw_victim = opponent
 	_throw_from = maxf(abs(opponent.position.x - position.x), H * 0.38)
-	_hold_pose(str(th["grab"]), 0.5)
+	if has_anim("throw"):
+		_play("throw", _length("throw") / THROW_CLIP_TIME)
+	else:
+		_hold_pose(str(th["grab"]), 0.5)
 	Sound.sfx("block", -2.0)
 	say("kick_special_shout")
 	opponent.get_thrown(self)
@@ -592,12 +618,16 @@ func get_thrown(by: Fighter) -> void:
 func _throwing(_delta: float) -> void:
 	var v := _throw_victim
 	if v == null or v.state != "thrown":
-		if _sprite.animation != str(THROWS[char_id]["throw"]):
+		# the victim is down (or got away): let the follow-through finish
+		if not _sprite.animation in [str(THROWS[char_id]["throw"]), "throw"]:
 			_set_idle()
 		return
 	var th: Dictionary = THROWS[char_id]
 	_throw_t += get_physics_process_delta_time()
 	var d0 := _throw_from
+	if has_anim("throw"):
+		_throw_with_clip(v, th)
+		return
 	if _throw_t < THROW_GRAB:
 		# the grab: pull him in close
 		v._place_thrown(position.x + facing * lerpf(d0, H * 0.38, _throw_t / THROW_GRAB), 0.0, 0.0)
@@ -642,6 +672,40 @@ func _throwing(_delta: float) -> void:
 			rot = facing * PI * 0.5 * minf(u * 3.0, 1.0)
 	v._place_thrown(position.x + facing * dx, lift, rot)
 	if u >= 1.0:
+		_throw_land(v, th)
+
+
+## The throw clip shows him seize the opponent, heave him overhead and slam him down in front.
+## The victim rides those hands: beats = when the clip grabs, has him overhead, lets go, and he lands.
+func _throw_with_clip(v: Fighter, th: Dictionary) -> void:
+	var beats: Array = th.get("beats", THROW_BEATS)
+	var q := clampf(_throw_t / THROW_CLIP_TIME, 0.0, 1.0)
+	var near := H * 0.36
+	var dx := near
+	var lift := 0.0
+	var rot := 0.0
+	if q < beats[0]:
+		# reaching in: he is pulled into the grip
+		dx = lerpf(_throw_from, near, smoothstep(0.0, 1.0, q / beats[0]))
+	elif q < beats[1]:
+		# heaved up until he lies flat above the thrower's head
+		var u := smoothstep(0.0, 1.0, (q - float(beats[0])) / (float(beats[1]) - float(beats[0])))
+		dx = lerpf(near, H * 0.04, u)
+		lift = H * 0.72 * u
+		rot = -facing * PI * 0.5 * u
+	elif q < beats[2]:
+		# held up there for a beat
+		dx = H * 0.04
+		lift = H * 0.72
+		rot = -facing * PI * 0.5
+	else:
+		# driven down onto his back in front of the thrower
+		var u := clampf((q - float(beats[2])) / (float(beats[3]) - float(beats[2])), 0.0, 1.0)
+		dx = lerpf(H * 0.04, H * 0.95, u)
+		lift = H * 0.72 * (1.0 - u * u)
+		rot = -facing * PI * 0.5 * (1.0 + 0.25 * u)
+	v._place_thrown(position.x + facing * dx, lift, rot)
+	if q >= beats[3]:
 		_throw_land(v, th)
 
 
@@ -937,46 +1001,77 @@ func _cpu_think(delta: float) -> void:
 			_cpu_held["down"] = true
 		return
 
-	if dist > H * 1.6:
-		if special_cd <= 0.0 and randf() < special_chance:
+	# The CPU fights from a distance: it likes about a body-length and a half of space, steps in
+	# to strike, then backs out again, so special moves get room to be thrown and seen.
+	var keep: float = H * 1.45
+	var wall_behind: bool = (position.x - bounds.x < H * 0.5) if facing == 1 else (bounds.y - position.x < H * 0.5)
+	_cpu_retreat -= _cpu_timer
+	if _cpu_retreat > 0.0 and not wall_behind and dist < keep:
+		_cpu_held[back] = true
+		if dist < H * 0.9 and randf() < 0.25:
+			_cpu_held["up"] = true          # hop back out of trouble
+		return
+	_cpu_retreat = 0.0
+
+	if dist > H * 1.9:
+		# far away: throw the special, otherwise walk up to fighting distance
+		if special_cd <= 0.0 and randf() < special_chance * 2.0:
 			_cpu_pressed["special"] = true
-		elif randf() < 0.14:
+		elif randf() < 0.12:
 			_cpu_held["up"] = true
 			_cpu_held[fwd] = true
 		else:
 			_cpu_held[fwd] = true
-	elif dist > H * 0.75:
+	elif dist > H * 1.0:
+		# its favourite range: specials, a lunge in, or a little footwork
 		var r := randf()
-		if r < 0.35:
-			_cpu_held[fwd] = true
-		elif r < 0.50:
-			_cpu_pressed["kick"] = true
-		elif r < 0.62 and kick_special_cd <= 0.0:
+		if r < special_chance and special_cd <= 0.0:
+			_cpu_pressed["special"] = true
+		elif r < special_chance + 0.16 and kick_special_cd <= 0.0:
 			_cpu_held[fwd] = true
 			_cpu_pressed["special"] = true
-		elif r < 0.75:
-			_cpu_held["down"] = true
-			_cpu_pressed["kick"] = true
-		elif r < 0.85:
+		elif r < special_chance + 0.30:
 			_cpu_held["up"] = true
 			_cpu_held[fwd] = true
+		elif r < special_chance + 0.50 or dist > keep:
+			_cpu_held[fwd] = true           # step in to strike
+		elif r < special_chance + 0.62 and not wall_behind:
+			_cpu_held[back] = true
+	elif dist > H * 0.72:
+		var r := randf()
+		if r < 0.30:
+			_cpu_pressed["kick"] = true
+		elif r < 0.45:
+			_cpu_held["down"] = true
+			_cpu_pressed["kick"] = true
+		elif r < 0.60:
+			_cpu_held[fwd] = true
+		elif r < 0.72 and kick_special_cd <= 0.0:
+			_cpu_held[fwd] = true
+			_cpu_pressed["special"] = true
+		else:
+			_cpu_retreat = randf_range(0.5, 1.0)
+			_cpu_held[back] = true
 	else:
 		if _can_throw() and randf() < [0.10, 0.18, 0.28][cpu_level]:
 			_cpu_held[fwd] = true
 			_cpu_pressed["punch"] = true
+			_cpu_retreat = 0.9
 			return
 		var r := randf()
-		if r < 0.25:
+		if r < 0.22:
 			_cpu_pressed["punch"] = true
-		elif r < 0.42:
+		elif r < 0.38:
 			_cpu_pressed["kick"] = true
-		elif r < 0.55:
+		elif r < 0.49:
 			_cpu_held["down"] = true
 			_cpu_pressed["punch"] = true
-		elif r < 0.68:
+		elif r < 0.60:
 			_cpu_held["down"] = true
 			_cpu_pressed["kick"] = true
 		else:
+			# done trading blows up close: back out to its own range
+			_cpu_retreat = randf_range(0.7, 1.3)
 			_cpu_held[back] = true
 	# press an attack while already airborne
 	if state == "jump" and randf() < 0.5:
