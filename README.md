@@ -56,6 +56,8 @@ Every stage is an animated loop with its own music and crowd, and its own props:
 
 ## Controls
 
+**How to Play (PDF):** [docs/Dangal-How-to-Play.pdf](docs/Dangal-How-to-Play.pdf) — controls, moves and scoring on one page.
+
 | Action  | Player 1 keyboard | Player 2 keyboard | Joypad (Xbox / PlayStation) |
 |---------|-------------------|-------------------|-----------------------------|
 | Move    | A / D             | ← / →             | D-pad or left stick         |
