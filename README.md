@@ -82,7 +82,8 @@ Every stage is an animated loop with its own music and crowd, and its own props:
 - **Jump over:** jump towards your opponent to sail over his head and land behind him.
 - The fighters can't walk through each other; they push each other along instead.
 - The full list of controls and moves is in **HOW TO PLAY**, on the title screen and in the pause menu.
-- **Throw:** up close, Forward + Punch. Throws can't be blocked.
+- **Throw:** up close, Forward + Punch. The fighter seizes his opponent, heaves him overhead and slams him down. Throws can't be blocked.
+- **Leaping move:** Down + Special, for the four fighters who have one: Rustam's **Simurgh Rising** and Finn's **Emerald Uppercut** (leaping uppercuts that also knock a jumper out of the air), Jameel's **Caucasus Knee** (a flying knee) and Baba Sher's **Markhor Charge** (a flying headbutt across the floor).
 - **Combos:** hits that land while the opponent is still reeling count towards a combo.
 
 Matches are best of three rounds, with 99 seconds per round. Before each match the two fighters call each other out in close-up. The round winner strikes his own victory pose, the announcer calls **YOU WIN** or **YOU LOSE** (or **PLAYER 1 / 2 WINS** in versus), and the winner taunts the beaten loser. Press Punch or Enter to skip either screen.

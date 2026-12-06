@@ -59,7 +59,7 @@ const DATA := {
 				"push": 170.0, "sfx": "kick", "vfx": "fire_burst"},
 			# Simurgh Rising (down + special): coils low, then a leaping uppercut straight up
 			"leap_special": {"damage": 125, "active": Vector2(0.26, 0.60), "time": 1.1,
-				"move": 110.0, "lift": 0.8, "rise": 0.4, "box": Rect2(0.0, -1.30, 0.58, 0.90),
+				"move": 110.0, "lift": 0.6, "rise": 0.3, "box": Rect2(0.0, -1.30, 0.58, 0.90),
 				"hitstun": 0.55, "push": 250.0, "sfx": "punch", "vfx": "fire_burst"},
 		},
 	},
@@ -286,7 +286,7 @@ const DATA := {
 				"push": 200.0, "sfx": "kick", "vfx": "fire_burst"},
 			# Caucasus Knee (down + special): a leaping knee that carries him up and forward
 			"leap_special": {"damage": 115, "active": Vector2(0.28, 0.62), "time": 1.0,
-				"move": 300.0, "lift": 0.75, "rise": 0.35, "box": Rect2(0.0, -1.05, 0.60, 0.75),
+				"move": 300.0, "lift": 0.75, "rise": 0.2, "box": Rect2(0.0, -1.05, 0.60, 0.75),
 				"hitstun": 0.5, "push": 280.0, "sfx": "kick", "vfx": "fire_burst"},
 			# Mountain Eagle (the special): fast double-leg shot across the floor
 			"special": {"damage": 110, "active": Vector2(0.12, 0.55), "time": 1.0,
