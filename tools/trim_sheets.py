@@ -9,7 +9,8 @@ spot (AtlasTexture margin).
 Also writes <prefix>_card.png: the first idle frame at full cell size, which the
 select screen draws without loading the fighter's sheets.
 
-usage: python3 tools/trim_sheets.py assets/<id> [<id>]
+usage: python3 tools/trim_sheets.py assets/<id> [<id>] [<clip> ...]
+Name one or more clips to pack only those (add_anim.py does this for a new clip).
 Sheets that are already trimmed are packed again from their own pieces (no quality
 loss), so running it twice is safe.
 """
@@ -19,6 +20,7 @@ from PIL import Image
 Image.MAX_IMAGE_PIXELS = None
 DIR = sys.argv[1].rstrip("/")
 ID = sys.argv[2] if len(sys.argv) > 2 else os.path.basename(DIR)
+ONLY = sys.argv[3:]
 MAX_SIDE = 4096  # widest / tallest sheet: every GPU from the last 15 years takes this
 PAD = 1          # transparent gutter around each piece, so filtering never bleeds
 ALPHA_MIN = 2    # pixels at or below this alpha count as empty
@@ -94,6 +96,8 @@ meta = json.load(open(meta_path))
 fw, fh = meta["frame_width"], meta["frame_height"]
 before = after = 0
 for name, a in meta["animations"].items():
+    if ONLY and name not in ONLY:
+        continue
     sheet = Image.open(f"{DIR}/{a['file']}").convert("RGBA")
     before += sheet.size[0] * sheet.size[1]
     pieces = []      # (image, offset x, offset y inside the full cell)

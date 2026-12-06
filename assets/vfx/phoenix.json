@@ -1,0 +1,9 @@
+{
+ "frame_width": 400,
+ "frame_height": 272,
+ "columns": 5,
+ "frames": 21,
+ "fps": 12,
+ "loop": true,
+ "anchor": "center"
+}

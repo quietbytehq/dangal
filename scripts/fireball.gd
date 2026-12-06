@@ -3,7 +3,15 @@ extends Node2D
 ## A special-move projectile.
 ##  - "fireball": Rustam's chi blast. Flies at chest height.
 ##  - "shockwave": Baba Sher's ground pound. Rolls along the floor and must be jumped over.
-##  - "phoenix": Mei Lin's Phoenix Palm. Flies at chest height like the fireball, burning orange.
+##  - "phoenix": Mei Lin's Phoenix Palm. A bird of fire, a little faster than the fireball.
+##  - "data": Laxman's Blue Screen. A crackling ball of blue lightning.
+
+## How each flying kind looks: effect sheet, size on screen, colour of the glow under it.
+const LOOKS := {
+	"fireball": ["chi_orb", 0.42, Color(1.0, 0.45, 0.1, 0.22), 46.0],
+	"phoenix": ["phoenix", 0.85, Color(1.0, 0.4, 0.05, 0.14), 70.0],
+	"data": ["data_orb", 0.56, Color(0.2, 0.45, 1.0, 0.2), 48.0],
+}
 
 var kind := "fireball"
 var owner_fighter: Fighter
@@ -18,11 +26,8 @@ func _ready() -> void:
 	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_ON
 	z_index = 4
 	if kind != "shockwave":
-		_orb = Vfx.spawn(self, "chi_orb", Vector2.ZERO, 0.42, direction < 0, 4)
-		if _orb and kind == "phoenix":
-			_orb.modulate = Color(1.8, 0.75, 0.3)
-		elif _orb and kind == "data":
-			_orb.modulate = Color(0.45, 1.2, 2.0)
+		var look: Array = LOOKS.get(kind, LOOKS["fireball"])
+		_orb = Vfx.spawn(self, str(look[0]), Vector2.ZERO, float(look[1]), direction < 0, 4)
 
 
 func _speed() -> float:
@@ -35,6 +40,8 @@ func _damage() -> int:
 
 func _hit_shape() -> Rect2:
 	if kind != "shockwave":
+		if kind == "phoenix":
+			return Rect2(position - Vector2(46, 34), Vector2(92, 68))
 		return Rect2(position - Vector2(30, 30), Vector2(60, 60))
 	# low and wide: hits anything standing on the floor, misses jumpers
 	return Rect2(position.x - 45, position.y - 70, 90, 70)
@@ -97,7 +104,8 @@ func _draw() -> void:
 func _draw_fireball() -> void:
 	if _orb:
 		# soft glow under the generated orb animation
-		draw_circle(Vector2.ZERO, 46.0 * (1.0 + 0.1 * sin(t * 30.0)), Color(1.0, 0.45, 0.1, 0.22))
+		var look: Array = LOOKS.get(kind, LOOKS["fireball"])
+		draw_circle(Vector2.ZERO, float(look[3]) * (1.0 + 0.1 * sin(t * 30.0)), look[2])
 		return
 	var radius := 34.0
 	var pulse := 1.0 + 0.12 * sin(t * 30.0)

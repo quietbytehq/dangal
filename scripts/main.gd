@@ -272,7 +272,7 @@ func _ready() -> void:
 		_smoke_test()
 	elif "--shots" in OS.get_cmdline_user_args():
 		_shots()
-	elif "--fx-shots" in OS.get_cmdline_user_args():
+	elif "--fx-shots" in OS.get_cmdline_user_args() or "--move-shots" in OS.get_cmdline_user_args():
 		_fx_shots()
 	else:
 		_enter_title()
@@ -405,9 +405,11 @@ func _mem_report(label: String) -> void:
 ## CPU vs CPU and saves PNGs to the folder given after --shots.
 ## Developer check: every fighter's special, kick special and ultra, a few frames each.
 ##   -- --fx-shots <dir> [fighter ids...]
+##   -- --move-shots <dir> [fighter ids...]   throw, leaping move and special instead
 func _fx_shots() -> void:
 	var args := OS.get_cmdline_user_args()
-	var at := args.find("--fx-shots")
+	var moves_only := args.has("--move-shots")   # throws, leaping moves and specials only
+	var at := args.find("--move-shots") if moves_only else args.find("--fx-shots")
 	var dir: String = args[at + 1] if args.size() > at + 1 else "/tmp/fxshots"
 	var only: Array = Array(args.slice(at + 2))
 	DirAccess.make_dir_recursive_absolute(dir)
@@ -436,6 +438,38 @@ func _fx_shots() -> void:
 		p1.reset_physics_interpolation()
 		p2.reset_physics_interpolation()
 		await snap.call("%s_idle" % id)
+		if moves_only:
+			# the throw, start to finish, then the leaping move
+			p2.position.x = p1.position.x + p1.H * 0.5
+			p2.reset_physics_interpolation()
+			await wait.call(0.1)
+			if p1._can_throw():
+				p1._start_throw()
+				for k in 7:
+					await wait.call(Fighter.THROW_CLIP_TIME / 7.5)
+					await snap.call("%s_throw_%d" % [id, k])
+				await wait.call(1.6)
+			p1._set_idle()
+			p1.position.x = 420.0
+			p2.position.x = 620.0
+			p2.health = p2.max_health
+			if p1.has_leap_special():
+				p1._start_leap_special()
+				for k in 6:
+					await wait.call(float(p1.attacks["leap_special"]["time"]) / 6.5)
+					await snap.call("%s_leap_%d" % [id, k])
+				await wait.call(1.2)
+			p1._set_idle()
+			p1.position.x = 420.0
+			p2.position.x = 980.0
+			p2.health = p2.max_health
+			p1.special_cd = 0.0
+			p1._start_special()
+			for k in 4:
+				await wait.call(p1.special_time * 0.3)
+				await snap.call("%s_special_%d" % [id, k])
+			await wait.call(0.8)
+			continue
 		p1._start_special()
 		for k in 4:
 			await wait.call(p1.special_time * 0.28)
@@ -1191,8 +1225,8 @@ func _draw_help(font: Font) -> void:
 					Color(1, 0.9, 0.6))
 	else:
 		# every fighter's named moves, straight from the character data
-		var cols: Array[float] = [70.0, 300.0, 530.0, 760.0, 990.0]
-		var heads: Array[String] = ["FIGHTER", "SPECIAL", "KICK SPECIAL", "ULTRA", "THROW"]
+		var cols: Array[float] = [64.0, 232.0, 422.0, 624.0, 822.0, 1022.0]
+		var heads: Array[String] = ["FIGHTER", "SPECIAL", "KICK SPECIAL", "LEAP", "ULTRA", "THROW"]
 		for c in cols.size():
 			hud.draw_string(font, Vector2(cols[c], 180), heads[c], HORIZONTAL_ALIGNMENT_LEFT, -1, 18,
 					Color(0.3, 0.9, 1.0))
@@ -1207,10 +1241,11 @@ func _draw_help(font: Font) -> void:
 			var short_name: String = words[0] if words[0].length() > 4 or words.size() == 1 \
 					else words[0] + " " + words[1]
 			var cells: Array = [short_name, d.get("special_name", "-"),
-					d.get("kick_special_name", "-"), d.get("ultra_name", "-"), throw_name]
+					d.get("kick_special_name", "-"), d.get("leap_special_name", "-"),
+					d.get("ultra_name", "-"), throw_name]
 			for c in cells.size():
-				hud.draw_string(font, Vector2(cols[c], y), str(cells[c]), HORIZONTAL_ALIGNMENT_LEFT, 224,
-						20 if c == 0 else 17, Color.WHITE if c == 0 else Color(1, 0.9, 0.6))
+				hud.draw_string(font, Vector2(cols[c], y), str(cells[c]), HORIZONTAL_ALIGNMENT_LEFT, 196,
+						19 if c == 0 else 15, Color.WHITE if c == 0 else Color(1, 0.9, 0.6))
 	_key_hints(486, 704, [["A", "D"], "Switch page", ["K"], "or", ["ESC"], "Back"])
 
 

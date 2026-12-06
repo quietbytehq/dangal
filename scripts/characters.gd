@@ -32,6 +32,7 @@ const DATA := {
 		"special_time": 0.95,
 		"special_release": 0.5,
 		"kick_special_name": "HURRICANE KICK",
+		"leap_special_name": "SIMURGH RISING",
 		"ultra": "beam",
 		"ultra_name": "LIGHTNING STORM",
 		"ultra_time": 3.8,
@@ -56,6 +57,10 @@ const DATA := {
 			"kick_special": {"damage": 55, "active": Vector2(0.34, 0.90), "time": 1.0, "hits": 2,
 				"move": 430.0, "box": Rect2(-0.25, -0.95, 0.95, 0.45), "hitstun": 0.40,
 				"push": 170.0, "sfx": "kick", "vfx": "fire_burst"},
+			# Simurgh Rising (down + special): coils low, then a leaping uppercut straight up
+			"leap_special": {"damage": 125, "active": Vector2(0.26, 0.60), "time": 1.1,
+				"move": 110.0, "lift": 0.8, "rise": 0.4, "box": Rect2(0.0, -1.30, 0.58, 0.90),
+				"hitstun": 0.55, "push": 250.0, "sfx": "punch", "vfx": "fire_burst"},
 		},
 	},
 	"babasher": {
@@ -79,6 +84,7 @@ const DATA := {
 		"special_time": 1.2,
 		"special_release": 0.42,
 		"kick_special_name": "AVALANCHE",
+		"leap_special_name": "MARKHOR CHARGE",
 		"ultra": "quake",
 		"ultra_name": "MOUNTAIN BREAKER",
 		"ultra_time": 3.8,
@@ -107,6 +113,10 @@ const DATA := {
 			"kick_special": {"damage": 140, "active": Vector2(0.46, 0.72), "time": 1.05,
 				"move": 170.0, "box": Rect2(0.10, -0.60, 0.72, 0.60), "hitstun": 0.55,
 				"push": 260.0, "sfx": "kick", "quake": 12.0, "vfx": "rock_burst"},
+			# Markhor Charge (down + special): launches himself head first across the floor
+			"leap_special": {"damage": 140, "active": Vector2(0.24, 0.64), "time": 1.15,
+				"move": 900.0, "lift": 0.1, "box": Rect2(0.15, -0.85, 0.80, 0.50),
+				"hitstun": 0.6, "push": 420.0, "sfx": "kick", "vfx": "fire_burst"},
 		},
 	},
 	"tiago": {
@@ -241,6 +251,9 @@ const DATA := {
 		"special_time": 1.0,
 		"special_release": 0.3,
 		"kick_special_name": "AVALANCHE KICK",
+		"leap_special_name": "CAUCASUS KNEE",
+		# the spirit of a mountain eagle flies with the takedown
+		"special_fx": {"name": "eagle", "at": Vector2(0.18, -0.62), "scale": 1.0, "alpha": 0.85, "until": 0.62},
 		"ultra": "lion",
 		"ultra_name": "LION OF DAGESTAN",
 		"ultra_time": 3.8,
@@ -271,6 +284,10 @@ const DATA := {
 			"kick_special": {"damage": 65, "active": Vector2(0.15, 0.85), "time": 1.0, "hits": 2,
 				"move": 260.0, "box": Rect2(-0.20, -0.90, 1.00, 0.70), "hitstun": 0.45,
 				"push": 200.0, "sfx": "kick", "vfx": "fire_burst"},
+			# Caucasus Knee (down + special): a leaping knee that carries him up and forward
+			"leap_special": {"damage": 115, "active": Vector2(0.28, 0.62), "time": 1.0,
+				"move": 300.0, "lift": 0.75, "rise": 0.35, "box": Rect2(0.0, -1.05, 0.60, 0.75),
+				"hitstun": 0.5, "push": 280.0, "sfx": "kick", "vfx": "fire_burst"},
 			# Mountain Eagle (the special): fast double-leg shot across the floor
 			"special": {"damage": 110, "active": Vector2(0.12, 0.55), "time": 1.0,
 				"move": 720.0, "box": Rect2(0.05, -0.70, 0.72, 0.55), "hitstun": 0.55,
@@ -356,6 +373,9 @@ const DATA := {
 		"special_time": 0.95,
 		"special_release": 0.3,
 		"kick_special_name": "CLIFFS OF MOHER",
+		"leap_special_name": "EMERALD UPPERCUT",
+		# green fire around the fist of the dashing punch
+		"special_fx": {"name": "green_orb", "at": Vector2(0.42, -0.74), "scale": 0.6, "until": 0.8},
 		"ultra": "banshee",
 		"ultra_name": "BANSHEE'S WAIL",
 		"ultra_time": 3.4,
@@ -383,6 +403,10 @@ const DATA := {
 			"kick_special": {"damage": 70, "active": Vector2(0.35, 0.80), "time": 1.0, "hits": 2,
 				"move": 260.0, "box": Rect2(0.0, -0.95, 0.85, 0.75), "hitstun": 0.5,
 				"push": 260.0, "sfx": "kick", "vfx": "fire_burst", "quake": 10.0},
+			# Emerald Uppercut (down + special): drops low, then a leaping left uppercut
+			"leap_special": {"damage": 120, "active": Vector2(0.25, 0.62), "time": 1.05,
+				"move": 120.0, "lift": 0.75, "rise": 0.35, "box": Rect2(0.0, -1.30, 0.58, 0.90),
+				"hitstun": 0.55, "push": 260.0, "sfx": "punch", "vfx": "fire_burst"},
 			# Shamrock Straight (the special): dashing straight left
 			"special": {"damage": 115, "active": Vector2(0.40, 0.72), "time": 1.0,
 				"move": 760.0, "box": Rect2(0.05, -0.80, 0.70, 0.35), "hitstun": 0.55,

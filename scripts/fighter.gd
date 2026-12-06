@@ -121,6 +121,7 @@ var _throw_from := 0.0     # where the victim stood when grabbed, relative to us
 var _cpu_held := {}
 var _cpu_pressed := {}
 var _cpu_timer := 0.0
+var _special_fx: Vfx        # a spirit or glow that travels with a charging special
 var _cpu_retreat := 0.0     # seconds left of backing off to open up space
 
 
@@ -269,6 +270,9 @@ func _physics_process(delta: float) -> void:
 	_time += delta
 	special_cd = max(special_cd - delta, 0.0)
 	kick_special_cd = max(kick_special_cd - delta, 0.0)
+	if _special_fx != null and (state != "special"
+			or _progress() > float(def["special_fx"].get("until", 1.0))):
+		_drop_special_fx()
 	if cpu and not locked:
 		_cpu_think(delta)
 	_track_motion()
@@ -439,18 +443,25 @@ func _airborne(delta: float) -> void:
 func _jump_lift() -> float:
 	## How far above the floor the body is right now: the clip's own arc plus the extra lift.
 	if state == "leap_special":
-		var atk: Dictionary = attacks["leap_special"]
-		var span: Vector2 = atk["active"]
-		var q := clampf((_progress() - span.x * 0.7) / maxf(span.y + 0.12 - span.x * 0.7, 0.01), 0.0, 1.0)
-		return sin(q * PI) * H * float(atk.get("lift", 0.0))
+		return _leap_arc() * H * float(attacks["leap_special"].get("lift", 0.0))
 	if not state in AIR_STATES:
 		return 0.0
 	var p := clampf((_progress() - 0.15) / 0.7, 0.0, 1.0)
 	return sin(p * PI) * H * (0.75 + EXTRA_JUMP)
 
 
+## A leaping special's arc, 0 on the floor to 1 at the top: it starts just before the hit
+## comes out and is back down shortly after it ends.
+func _leap_arc() -> float:
+	var span: Vector2 = attacks["leap_special"]["active"]
+	var q := clampf((_progress() - span.x * 0.7) / maxf(span.y + 0.12 - span.x * 0.7, 0.01), 0.0, 1.0)
+	return sin(q * PI)
+
+
 ## The part of the jump height the clip doesn't contain: the sprite is raised by this much.
 func _extra_lift() -> float:
+	if state == "leap_special":
+		return _leap_arc() * H * float(attacks["leap_special"].get("rise", 0.0))
 	if not state in AIR_STATES:
 		return 0.0
 	var p := clampf((_progress() - 0.15) / 0.7, 0.0, 1.0)
@@ -478,7 +489,8 @@ func _start_kick_special() -> void:
 
 
 ## Down + Special: the fighter's leaping move (a rising uppercut, a flying headbutt...),
-## for the fighters who have one. The clip carries the leap; "lift" raises the hit and hurt boxes with it.
+## for the fighters who have one. The clip carries part of the leap and "rise" lifts the sprite the
+## rest of the way; "lift" is the whole height, for the hit and hurt boxes.
 func has_leap_special() -> bool:
 	return attacks.has("leap_special") and has_anim("leap_special")
 
@@ -556,6 +568,31 @@ func _start_special() -> void:
 		Sound.sfx("spin_whoosh", -2.0, 0.05)
 	_play("special", _length("special") / special_time)
 	say("special_shout")
+	_show_special_fx()
+
+
+## Some charging specials carry an effect with them: Jameel's mountain eagle, Finn's green fist.
+func _show_special_fx() -> void:
+	_drop_special_fx()
+	if not def.has("special_fx"):
+		return
+	var fx: Dictionary = def["special_fx"]
+	var at: Vector2 = fx["at"]
+	_special_fx = Vfx.spawn(_visual, str(fx["name"]), at * H, float(fx["scale"]), false, 1)
+	if _special_fx:
+		_special_fx.modulate.a = 0.0
+		create_tween().tween_property(_special_fx, "modulate:a", float(fx.get("alpha", 1.0)), 0.12)
+
+
+func _drop_special_fx() -> void:
+	if _special_fx == null or not is_instance_valid(_special_fx):
+		_special_fx = null
+		return
+	var gone := _special_fx
+	_special_fx = null
+	var tw := create_tween()
+	tw.tween_property(gone, "modulate:a", 0.0, 0.18)
+	tw.tween_callback(gone.queue_free)
 
 
 func _special() -> void:
@@ -1001,6 +1038,14 @@ func _cpu_think(delta: float) -> void:
 			_cpu_held["down"] = true
 		return
 
+	# Fighters with a leaping move use it to knock a jumping opponent out of the air.
+	var can_leap: bool = has_leap_special() and kick_special_cd <= 0.0 and state in ["idle", "walk"]
+	if can_leap and opponent.state in AIR_STATES and dist < H * 1.2 \
+			and randf() < [0.2, 0.45, 0.7][cpu_level]:
+		_cpu_held["down"] = true
+		_cpu_pressed["special"] = true
+		return
+
 	# The CPU fights from a distance: it likes about a body-length and a half of space, steps in
 	# to strike, then backs out again, so special moves get room to be thrown and seen.
 	var keep: float = H * 1.45
@@ -1048,6 +1093,9 @@ func _cpu_think(delta: float) -> void:
 			_cpu_held[fwd] = true
 		elif r < 0.72 and kick_special_cd <= 0.0:
 			_cpu_held[fwd] = true
+			_cpu_pressed["special"] = true
+		elif r < 0.84 and can_leap:
+			_cpu_held["down"] = true
 			_cpu_pressed["special"] = true
 		else:
 			_cpu_retreat = randf_range(0.5, 1.0)

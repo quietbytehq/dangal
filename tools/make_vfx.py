@@ -48,6 +48,47 @@ elif name == "lightning_beam":
     mask = smooth(1.0, 0.55, np.abs(v - cy / H) / (hh / H)) * smooth(1.0, 0.92, u)
     sel, size, fps, loop, anchor = frames[6:42], 640, 18, True, "center"
 
+elif name in ("phoenix", "eagle", "green_orb", "data_orb"):
+    # a creature or ball that stays near the middle of a black frame: follow it frame by frame
+    # (brightness centroid), cut a fixed window around it and keep one seamless loop
+    lo = 0.07
+    win = {"phoenix": (940, 640), "eagle": (740, 580), "green_orb": (480, 380), "data_orb": (480, 380)}[name]
+    size = {"phoenix": 400, "eagle": 340, "green_orb": 240, "data_orb": 240}[name]
+    cents = []
+    for f in frames:
+        g = np.clip(f.max(axis=2) - 0.12, 0, 1) ** 2
+        cents.append(((g * xx).sum() / max(g.sum(), 1e-6), (g * yy).sum() / max(g.sum(), 1e-6)))
+    cents = np.array(cents)
+    if name in ("green_orb", "data_orb"):
+        cents[:] = np.median(cents, axis=0)        # the ball does not travel: one fixed window
+    else:
+        k = np.ones(5) / 5                          # the bird bobs: smooth the follow
+        pad = np.pad(cents, ((2, 2), (0, 0)), mode="edge")
+        cents = np.stack([np.convolve(pad[:, 0], k, "valid"), np.convolve(pad[:, 1], k, "valid")], axis=1)
+    def window(i):
+        cx, cy = cents[i]
+        x0 = int(np.clip(cx - win[0] / 2, 0, W - win[0])); y0 = int(np.clip(cy - win[1] / 2, 0, H - win[1]))
+        return frames[i][y0:y0 + win[1], x0:x0 + win[0]]
+    wins = [window(i) for i in range(len(frames))]
+    small = [np.asarray(Image.fromarray((w.max(axis=2) * 255).astype(np.uint8)).resize((64, 40)), np.float32) for w in wins]
+    # the loop: the pair of frames that look most alike, 10 to 30 frames apart, away from the clip's ends
+    best = None
+    for a in range(6, len(wins) - 14):
+        for b in range(a + 10, min(a + 31, len(wins) - 2)):
+            d = np.abs(small[a] - small[b]).mean()
+            if best is None or d < best[0]:
+                best = (d, a, b)
+    _, a, b = best
+    print("loop", a, b)
+    sel = wins[a:b]
+    if name == "data_orb":
+        # the same ball in electric blue: green light becomes blue, the white core stays white
+        sel = [np.stack([w[..., 0], np.maximum(w[..., 0], w[..., 1] * 0.55), np.maximum(w[..., 1], w[..., 2])], axis=2) for w in sel]
+    hh, ww = sel[0].shape[:2]
+    vy, vx = np.mgrid[0:hh, 0:ww]
+    mask = smooth(1.0, 0.78, np.maximum(np.abs(vx / (ww - 1) - 0.5), np.abs(vy / (hh - 1) - 0.5)) * 2)
+    crop, fps, loop, anchor = (0, 0, ww, hh), 12, True, "center"
+
 cells = []
 for f in sel:
     if lo is None:
