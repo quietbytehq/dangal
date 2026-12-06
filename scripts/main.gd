@@ -171,6 +171,14 @@ var _cursor := {1: 0, 2: 1}
 var _arcade := false
 var _ladder: Array[String] = []
 var _ladder_i := 0
+## Arcade story: each fighter's comic. assets/story/story.json holds the words (opening, the reason
+## for each fight in the order they come, ending); the pictures sit beside it in assets/story/<id>/.
+var _story_all := {}
+var _panels: Array = []          # the pictures being shown now: [{"img", "tag", "text"}]
+var _panel_i := 0
+var _panel_at := 0.0             # phase_time when the current picture came up
+var _story_done := Callable()    # what happens after the last picture
+var _story_seen := {}            # opponents whose fight picture has been shown this run
 ## Arcade continues: three diamonds a run. Losing a match offers one with a ten-second countdown.
 const CONTINUES := 3
 const CONTINUE_COUNT := 10
@@ -282,6 +290,8 @@ func _ready() -> void:
 		_shots()
 	elif "--continue-shots" in OS.get_cmdline_user_args():
 		_continue_shots()
+	elif "--story-shots" in OS.get_cmdline_user_args():
+		_story_shots()
 	elif "--fx-shots" in OS.get_cmdline_user_args() or "--move-shots" in OS.get_cmdline_user_args():
 		_fx_shots()
 	else:
@@ -506,6 +516,34 @@ func _fx_shots() -> void:
 			await wait.call(0.22)
 			await snap.call("%s_ko_%d" % [p2.char_id, k])
 	print("FX SHOTS DONE")
+	get_tree().quit()
+
+
+## Developer check: every picture of one or more fighters' stories.   -- --story-shots <dir> [ids...]
+func _story_shots() -> void:
+	var args := OS.get_cmdline_user_args()
+	var at := args.find("--story-shots")
+	var dir: String = args[at + 1] if args.size() > at + 1 else "/tmp/storyshots"
+	var only: Array = Array(args.slice(at + 2))
+	DirAccess.make_dir_recursive_absolute(dir)
+	FileAccess.open(dir + "/.gdignore", FileAccess.WRITE)
+	_arcade = true
+	for id in Characters.ROSTER:
+		if not only.is_empty() and not id in only:
+			continue
+		_cursor = {1: Characters.ROSTER.find(id), 2: 0}
+		var all: Array = _story_panels(id, "opening")
+		for other in _story_for(id).get("order", []):
+			all.append_array(_story_panels(id, "fight", other))
+		all.append_array(_story_panels(id, "ending"))
+		_enter_story(all, func(): pass)
+		for k in all.size():
+			_panel_i = k
+			_panel_at = phase_time - 6.0
+			await RenderingServer.frame_post_draw
+			await RenderingServer.frame_post_draw
+			get_viewport().get_texture().get_image().save_png("%s/%s_%02d.png" % [dir, id, k])
+	print("STORY SHOTS DONE")
 	get_tree().quit()
 
 
@@ -1082,6 +1120,8 @@ func _process(delta: float) -> void:
 				_enter_title()
 		"continue":
 			_process_continue()
+		"story":
+			_process_story()
 		"intro":
 			if round_num == 1 and _cue("entrance", 0.0):
 				# Jameel takes off his papakha before the first round
@@ -1444,6 +1484,9 @@ func _draw_hud() -> void:
 			return
 		"continue":
 			_draw_continue(font)
+			return
+		"story":
+			_draw_story(font)
 			return
 		"stage":
 			_draw_stage_select(font)
@@ -1827,10 +1870,21 @@ func _start_arcade() -> void:
 		if id != me:
 			_ladder.append(id)
 	_ladder.shuffle()
+	var st := _story_for(me)
+	if not st.is_empty():
+		# the story decides who he meets, and in what order
+		var order: Array = (st["order"] as Array).filter(func(x): return x in Characters.ROSTER and x != me)
+		if order.size() == _ladder.size():
+			_ladder.assign(order)
 	_ladder_i = 0
 	_beaten.clear()
 	_continues = CONTINUES
-	_enter_map(me)
+	_story_seen.clear()
+	if st.is_empty():
+		_enter_map(me)
+	else:
+		Sound.music_volume(-16.0)
+		_enter_story(_story_panels(me, "opening"), func(): _enter_map(me))
 
 
 ## Fly from `from` to the next opponent on the ladder.
@@ -1856,13 +1910,23 @@ func _process_map() -> void:
 		for i in STAGES.size():
 			if STAGES[i].get("home", "") == _map_to:
 				_set_stage(i)
-		phase = "versus"
-		phase_time = 0.0
-		_cues.clear()
 		_prefetch_fighters([_id(1), _id(2)])
-		Sound.music_volume(-18.0)
+		var why := _story_panels(_id(1), "fight", _map_to)
+		if why.is_empty() or _story_seen.has(_map_to):
+			_go_versus()
+		else:
+			# the picture of why these two fight, once per opponent
+			_story_seen[_map_to] = true
+			_enter_story(why, _go_versus)
 	elif _pressed("p1_kick") or _pressed("back"):
 		_enter_title()
+
+
+func _go_versus() -> void:
+	phase = "versus"
+	phase_time = 0.0
+	_cues.clear()
+	Sound.music_volume(-18.0)
 
 
 func _flight_point(a: Vector2, b: Vector2, u: float) -> Vector2:
@@ -1932,11 +1996,128 @@ func _process_arcade_victory() -> void:
 		_ladder_i += 1
 		if _ladder_i >= _ladder.size():
 			_clear_match()
-			phase = "champion"
-			phase_time = 0.0
-			Sound.announce("you_win")
+			var last := _story_panels(_id(1), "ending")
+			if last.is_empty():
+				_go_champion()
+			else:
+				Sound.music_volume(-16.0)
+				_enter_story(last, _go_champion)
 		else:
 			_enter_map(_map_to)
+
+
+func _go_champion() -> void:
+	phase = "champion"
+	phase_time = 0.0
+	Sound.announce("you_win")
+
+
+# ---------------------------------------------------------------- story
+
+func _story_for(id: String) -> Dictionary:
+	if _story_all.is_empty() and FileAccess.file_exists("res://assets/story/story.json"):
+		var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://assets/story/story.json"))
+		if parsed is Dictionary:
+			_story_all = parsed
+	return _story_all.get(id, {})
+
+
+## The pictures for one part of a fighter's story: "opening", "ending", or "fight" against `other`.
+func _story_panels(id: String, part: String, other := "") -> Array:
+	var st := _story_for(id)
+	var out: Array = []
+	if st.is_empty():
+		return out
+	var me: String = Characters.get_def(id)["name"]
+	if part == "fight":
+		var line: String = str((st["fights"] as Dictionary).get(other, ""))
+		if line != "":
+			var d := Characters.get_def(other)
+			var n: int = (st["order"] as Array).find(other) + 1
+			out.append({"img": "res://assets/story/%s/fight_%s.jpg" % [id, other],
+					"tag": "FIGHT %d OF 9   %s, %s" % [n, d["name"], str(d["from"]).to_upper()], "text": line})
+	else:
+		var lines: Array = st.get(part, [])
+		for i in lines.size():
+			out.append({"img": "res://assets/story/%s/%s%d.jpg" % [id, "open" if part == "opening" else "end", i + 1],
+					"tag": "%s   %s %d OF %d" % [me, "THE BEGINNING" if part == "opening" else "THE ENDING", i + 1, lines.size()],
+					"text": str(lines[i])})
+	return out
+
+
+func _enter_story(panels: Array, done: Callable) -> void:
+	_panels = panels
+	_panel_i = 0
+	_panel_at = 0.0
+	_story_done = done
+	phase = "story"
+	phase_time = 0.0
+	_cues.clear()
+	Sound.sfx("menu_select", -8.0, 0.0)
+
+
+func _process_story() -> void:
+	var t := phase_time - _panel_at
+	if t < 0.45:
+		return
+	var skip_all := _pressed("p1_kick") or _pressed("back")
+	if skip_all or _pressed("start") or _pressed("p1_punch") or t > 16.0:
+		_panel_i += 1
+		_panel_at = phase_time
+		if skip_all or _panel_i >= _panels.size():
+			_panels = []
+			var done := _story_done
+			_story_done = Callable()
+			if done.is_valid():
+				done.call()
+		else:
+			Sound.sfx("menu_move", -5.0, 0.0)
+
+
+func _draw_story(_font: Font) -> void:
+	hud.draw_rect(Rect2(0, 0, 1280, 720), Color(0.02, 0.02, 0.04))
+	if _panels.is_empty() or _panel_i >= _panels.size():
+		return
+	var p: Dictionary = _panels[_panel_i]
+	var t := phase_time - _panel_at
+	var frame := Rect2(136, 14, 1008, 567)
+	var tex := _art_tex(str(p["img"]))
+	if tex != null:
+		# the picture fills its frame and drifts in very slowly
+		var ts := tex.get_size()
+		var z: float = 1.0 + 0.045 * clampf(t / 12.0, 0.0, 1.0)
+		var fit: float = maxf(frame.size.x / ts.x, frame.size.y / ts.y) * z
+		var src_size := frame.size / fit
+		hud.draw_texture_rect_region(tex, frame, Rect2((ts - src_size) * 0.5, src_size))
+	else:
+		hud.draw_rect(frame, Color(0.09, 0.08, 0.13))
+		hud.draw_string(_disp_font, Vector2(frame.position.x, frame.get_center().y + 30), "DANGAL",
+				HORIZONTAL_ALIGNMENT_CENTER, frame.size.x, 120, Color(1, 1, 1, 0.06))
+	# a comic panel: black keyline, white border
+	hud.draw_rect(frame.grow(7), Color.BLACK, false, 4.0)
+	hud.draw_rect(frame.grow(3), Color(0.97, 0.96, 0.93), false, 5.0)
+	# the tag in the corner of the panel
+	var tag: String = str(p["tag"])
+	var tw: float = _caps_font.get_string_size(tag, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x + 26.0
+	hud.draw_rect(Rect2(frame.position + Vector2(-3, -3), Vector2(tw, 30)), Color.BLACK)
+	hud.draw_string(_caps_font, frame.position + Vector2(10, 18), tag, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, GOLD)
+	# the caption box under it, written out as it is read
+	var box := Rect2(136, 594, 1008, 94)
+	hud.draw_rect(box.grow(7), Color.BLACK, false, 4.0)
+	hud.draw_rect(box.grow(3), Color(0.97, 0.96, 0.93), false, 5.0)
+	hud.draw_rect(box, Color(0.99, 0.94, 0.78))
+	var text: String = str(p["text"])
+	var shown: String = text.substr(0, int(maxf(t - 0.25, 0.0) * 75.0))
+	var th: float = _ui_bold.get_multiline_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, box.size.x - 44, 21).y
+	var top: float = box.position.y + (box.size.y - th) * 0.5 + _ui_bold.get_ascent(21)
+	hud.draw_multiline_string(_ui_bold, Vector2(box.position.x + 22, top), shown, HORIZONTAL_ALIGNMENT_LEFT,
+			box.size.x - 44, 21, 3, Color(0.09, 0.07, 0.05))
+	# each picture comes up out of black
+	hud.draw_rect(Rect2(0, 0, 1280, 720), Color(0, 0, 0, 1.0 - clampf(t / 0.35, 0.0, 1.0)))
+	if t > 0.8:
+		_key_hints(432, 712, [["J"], "or", ["ENTER"], "Next", ["K"], "Skip the story"])
+		hud.draw_string(_ui_font, Vector2(1000, 712), "%d / %d" % [_panel_i + 1, _panels.size()],
+				HORIZONTAL_ALIGNMENT_RIGHT, 144, 15, Color(1, 1, 1, 0.5))
 
 
 ## Arcade, after a lost match: the beaten fighter, a countdown, and his diamonds.
@@ -1965,8 +2146,8 @@ func _continue_over() -> void:
 func _process_continue() -> void:
 	match _continue_state:
 		"count":
-			var left := CONTINUE_COUNT - int(phase_time - 0.6)
-			if phase_time > 0.6 and left != _continue_shown and left >= 0:
+			var left := CONTINUE_COUNT - int(phase_time - 1.0)
+			if phase_time > 1.0 and left != _continue_shown and left >= 0:
 				_continue_shown = left
 				Sound.sfx("menu_move", -2.0 if left > 3 else 1.0, 0.0)
 				Sound.announce("count_%d" % left)
@@ -2034,9 +2215,9 @@ func _draw_continue(font: Font) -> void:
 		hud.draw_texture_rect(_continue_fade, Rect2(520, 0, 180, 720), false)
 		if _continue_state == "count":
 			_neon(_disp_font, Vector2(700, 150), "CONTINUE?", 78, Color(1, 0.85, 0.2), 580.0)
-			var left: int = clampi(CONTINUE_COUNT - int(phase_time - 0.6), 0, CONTINUE_COUNT)
+			var left: int = clampi(CONTINUE_COUNT - int(phase_time - 1.0), 0, CONTINUE_COUNT)
 			# each digit slams in big and settles
-			var beat: float = fposmod(phase_time - 0.6, 1.0) if phase_time > 0.6 else 1.0
+			var beat: float = fposmod(phase_time - 1.0, 1.0) if phase_time > 1.0 else 1.0
 			var size: int = int(300.0 * (1.0 + 0.28 * maxf(0.0, 1.0 - beat / 0.22)))
 			var col := Color(1, 1, 1) if left > 3 else Color(1.0, 0.3, 0.25)
 			hud.draw_string(_disp_font, Vector2(706, 458), str(left), HORIZONTAL_ALIGNMENT_CENTER, 580, size, Color(0, 0, 0, 0.6))

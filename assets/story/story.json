@@ -1,0 +1,352 @@
+{
+ "rustam": {
+  "why": "The zurkhaneh in Tehran where he trained is closing, and his old master says he has fists but not yet the heart of a pahlavan.",
+  "opening": [
+   "Tehran rooftops at night. Rustam wins another street fight, storm crackling in his fists. Nobody cheers.",
+   "The old zurkhaneh. A notice on the door says it closes at the end of the year. His master, the morshed, sits alone with his drum.",
+   "An invitation to the Dangal arrives. The morshed says: \"A pahlavan is not the one who wins. He is the one who lifts others.\" Rustam takes the invitation."
+  ],
+  "order": [
+   "finn",
+   "buck",
+   "laxman",
+   "tiago",
+   "meilin",
+   "lekan",
+   "samandar",
+   "jameel",
+   "babasher"
+  ],
+  "fights": {
+   "finn": "Finn calls him \"the rooftop boy\" in front of the crowd. Rustam answers with his fists.",
+   "buck": "Buck bets his hat that no city boy lasts a round on his ranch.",
+   "laxman": "Laxman's app gives Rustam a 4% chance. Rustam wants to break the app.",
+   "tiago": "A friendly roll on the beach that stops being friendly.",
+   "meilin": "She tells him his stance is all anger. He means to prove her wrong.",
+   "lekan": "Lekan asks whether the storm in his fists brings rain. They fight as equals.",
+   "samandar": "An old rooftop rival: nobody becomes champion without getting past his roof.",
+   "jameel": "Jameel fights with perfect calm. Rustam has to match his discipline, not only his power.",
+   "babasher": "The champion of 40 years holds the Golden Mace, and turns out to be the morshed's oldest friend."
+  },
+  "ending": [
+   "Baba Sher, on one knee, laughs and holds out the Mace: \"Finally. A storm with a heart.\"",
+   "Tehran. The zurkhaneh doors are open, the roof is mended, the Mace hangs on the wall and children are training.",
+   "Rustam beats the morshed's drum while the children swing the clubs. The rooftops are quiet tonight."
+  ]
+ },
+ "babasher": {
+  "why": "A flood from the glacier has washed away his village's wrestling ground and half its school. He also needs to find the fighter worthy of the Mace after him.",
+  "opening": [
+   "Hunza in apricot blossom under the snow peaks. Baba Sher, unbeaten for 40 years, tends his trees. The Golden Mace hangs over his door.",
+   "The summer flood has taken the wrestling ground and half the school. The village children train on rubble.",
+   "The Dangal is called again. His granddaughter says: \"Baba, you are 67.\" He ties his belt: \"The mountain is older. It still stands.\""
+  ],
+  "order": [
+   "lekan",
+   "laxman",
+   "finn",
+   "buck",
+   "tiago",
+   "meilin",
+   "samandar",
+   "jameel",
+   "rustam"
+  ],
+  "fights": {
+   "lekan": "The youngest challenger asks first. They fight at sunrise among the elephants.",
+   "laxman": "Laxman's app says a man of 67 cannot win. Baba Sher has never owned a phone.",
+   "finn": "Finn talks through the whole weigh-in. Baba Sher would like some quiet.",
+   "buck": "Buck calls him \"grandpa\". Once.",
+   "tiago": "The best ground fighter alive. Baba Sher wants to know whether his old back still holds.",
+   "meilin": "Her temple master drew with Baba Sher thirty years ago. She has come to finish it.",
+   "samandar": "An old friend from across the mountains. They fight every ten years, then drink tea.",
+   "jameel": "People call him the next Baba Sher. Baba Sher wants to see that for himself.",
+   "rustam": "The storm from Tehran, pupil of his oldest friend. The one he hopes will be his heir."
+  },
+  "ending": [
+   "Baba Sher wins, then lifts Rustam off the floor: \"You lost today. Good. Now you can learn.\"",
+   "Hunza. The whole village carries stones together, and a new school and wrestling ground stand in the valley.",
+   "Under the apricot tree he teaches the children, with Rustam among the pupils. The Mace hangs over the school door now. \"Forty-one years. I am getting too old for this.\""
+  ]
+ },
+ "tiago": {
+  "why": "He teaches the children of his neighbourhood for free on borrowed mats on the beach, and a storm has just destroyed the little they had.",
+  "opening": [
+   "A Rio beach at dawn. Tiago teaches twenty children on old mats under a tarp.",
+   "A storm tears the tarp away and ruins the mats. The children help him carry what is left.",
+   "A Dangal poster on the sea wall. A girl asks: \"Professor, will you win?\" He grins: \"I'll take them all to the ground.\""
+  ],
+  "order": [
+   "buck",
+   "finn",
+   "laxman",
+   "lekan",
+   "meilin",
+   "samandar",
+   "rustam",
+   "babasher",
+   "jameel"
+  ],
+  "fights": {
+   "buck": "Buck says wrestling on the ground is for steers. Tiago shows him otherwise.",
+   "finn": "A boxer who refuses to go to the ground: the oldest argument in fighting.",
+   "laxman": "Laxman has studied 400 hours of Tiago's fights. Tiago invents something new.",
+   "lekan": "Lekan's staff keeps him at a distance. Tiago has to learn to close it.",
+   "meilin": "She moves like water and there is nothing to hold. The first opponent he cannot grab.",
+   "samandar": "Samandar's shawl catches him first: the grappler gets grappled.",
+   "rustam": "Tiago has to get inside the lightning to reach him.",
+   "babasher": "The old champion has never been made to tap. Tiago asks, politely, to try.",
+   "jameel": "Sambo against jiu-jitsu. Both have waited years for this."
+  },
+  "ending": [
+   "Tiago's hand is raised. Jameel shakes it: \"Brother, again next year.\"",
+   "Rio. A real academy with a roof, and a sign: free for every child.",
+   "Inside, photos of all nine opponents hang on the wall. Jameel is visiting, teaching the children a sambo throw while Tiago laughs."
+  ]
+ },
+ "meilin": {
+  "why": "Her master says her wushu is perfect and untested. She must bring back one lesson from each of the nine other styles.",
+  "opening": [
+   "A Sichuan mountain temple in the mist. Mei Lin finishes her form without a fault while her master watches.",
+   "\"Perfect. And empty. You have never fought anyone who did not bow first.\" He hands her a scroll with nine blank lines.",
+   "She walks down the temple steps with the scroll. Nine fighters, nine lessons."
+  ],
+  "order": [
+   "finn",
+   "buck",
+   "lekan",
+   "tiago",
+   "samandar",
+   "jameel",
+   "rustam",
+   "babasher",
+   "laxman"
+  ],
+  "fights": {
+   "finn": "He will not stop talking and she will not start. Lesson: fast hands.",
+   "buck": "His rope comes from where no strike should. Lesson: expect the unexpected.",
+   "lekan": "He waits like the plains wait for rain. Lesson: patience.",
+   "tiago": "He drags the fight where her forms have no answer. Lesson: the ground.",
+   "samandar": "He pours her tea before the bout. Lesson: an opponent is not an enemy.",
+   "jameel": "Discipline against discipline, and neither blinks. Lesson: calm under pressure.",
+   "rustam": "Power with no form at all. Lesson: form is not everything.",
+   "babasher": "The man who drew with her master thirty years ago. Lesson: age is a weapon.",
+   "laxman": "His program has recorded every lesson on her scroll and predicts every move she knows."
+  },
+  "ending": [
+   "She wins with a move she has never practised. Laxman's sunglasses crack and he grins: \"That was not in my data.\"",
+   "Back at the temple she returns the scroll. Nine lines are filled, and she has added a tenth: the lesson nobody teaches you.",
+   "The temple gates stand open. Mei Lin teaches now, and pupils from all nine lands train in the courtyard."
+  ]
+ },
+ "jameel": {
+  "why": "His father, a shepherd and his first coach, gives him his own papakha to carry to the Dangal and asks for one thing: bring it back with honour.",
+  "opening": [
+   "Dawn in the mountains above the Caspian. Jameel runs up the slope with a lamb across his shoulders.",
+   "His father hands him the old papakha: \"Take this to the Dangal. Win or lose, bring it back clean.\"",
+   "At the edge of the village Jameel puts his hand on his heart. \"Bismillah.\" The road winds down to the sea."
+  ],
+  "order": [
+   "laxman",
+   "buck",
+   "finn",
+   "lekan",
+   "meilin",
+   "samandar",
+   "rustam",
+   "babasher",
+   "tiago"
+  ],
+  "fights": {
+   "laxman": "Laxman says the numbers show honour does not win fights. Jameel invites him to test it.",
+   "buck": "Buck jokes about the hat. Jameel takes it off, folds it carefully, and turns round.",
+   "finn": "Finn says a hundred words before the bell. Jameel says one.",
+   "lekan": "Two herdsmen talk about their animals for an hour, then fight like lions.",
+   "meilin": "The only fighter as disciplined as he is. Neither gives an inch.",
+   "samandar": "Mountain neighbours. Samandar insists on tea first and the fight after.",
+   "rustam": "Raw storm against calm.",
+   "babasher": "The legend his father told him about. Jameel asks the old man's blessing before the bout.",
+   "tiago": "The fight every grappler in the world wants to see."
+  },
+  "ending": [
+   "Jameel helps Tiago to his feet before he raises his own hand: \"Alhamdulillah. You are strong, brother.\"",
+   "The whole village lines the road home. He walks through the cheering straight to his father.",
+   "He sets the papakha back on his father's head: \"Clean, father.\" The Golden Mace leans against the wall, hardly noticed, while the sheep graze."
+  ]
+ },
+ "samandar": {
+  "why": "His father's buzkashi stallion was sold abroad in a hard winter years ago. The horse now stands on a ranch in Texas, and its owner is on the Dangal list.",
+  "opening": [
+   "A Kabul rooftop full of kites. Samandar teaches the children to fly them. In his hand is an old photo of a boy on a white horse.",
+   "A memory: his father's stallion led away through the snow, sold to a buyer from far away.",
+   "The Dangal invitation. The last name on the list: Buck McCraw, Amarillo, Texas. Samandar folds his patu over his shoulder. \"Ya Allah.\""
+  ],
+  "order": [
+   "finn",
+   "laxman",
+   "tiago",
+   "meilin",
+   "lekan",
+   "jameel",
+   "rustam",
+   "babasher",
+   "buck"
+  ],
+  "fights": {
+   "finn": "Finn out-talks him. Samandar out-reaches him.",
+   "laxman": "Laxman finds the horse on his phone in ten seconds, and will share the address for a fight.",
+   "tiago": "Tiago wants to know whether a shawl can out-grapple a black belt.",
+   "meilin": "She accepts his tea first. The most polite fight of the Dangal.",
+   "lekan": "The horseman and the man who walks with elephants argue about whose animal is braver.",
+   "jameel": "Mountain neighbours, and neither will fight before the other has eaten.",
+   "rustam": "Kabul's rooftops against Tehran's: an old argument between old friends.",
+   "babasher": "They fight every ten years. Baba Sher has won the last three.",
+   "buck": "On the ranch, with the white stallion watching from the corral: \"Beat me and he rides home with you.\""
+  },
+  "ending": [
+   "Buck, flat on his back, tips his hat: \"Fair and square, partner. He never did like my saddle anyway.\"",
+   "Samandar leads the white stallion home through a mountain pass.",
+   "A buzkashi field outside Kabul. Samandar rides the stallion at full gallop under a sky of kites. Buck sits in the crowd in his cowboy hat, drinking tea."
+  ]
+ },
+ "finn": {
+  "why": "He boasted in the pub that he could beat anyone in the world, and the next morning a storm wrecked his father's fishing boat. Now he has to make the boast true to buy a new one.",
+  "opening": [
+   "A pub in County Clare with a gale outside. Finn stands on a table telling the room he could beat any fighter alive. Everyone laughs.",
+   "Morning at the harbour. His father's boat lies smashed on the rocks. His father looks at the sea and says nothing.",
+   "The lads have nailed the Dangal invitation to the pub door as a joke, with Finn's name already signed. \"Right so. I'll be home for me tea.\""
+  ],
+  "order": [
+   "buck",
+   "laxman",
+   "tiago",
+   "rustam",
+   "meilin",
+   "samandar",
+   "jameel",
+   "babasher",
+   "lekan"
+  ],
+  "fights": {
+   "buck": "A bar-room row over whose round it is.",
+   "laxman": "Finn talks faster than Laxman's app can write it down. Laxman takes that personally.",
+   "tiago": "A boxer who swears he will never be taken to the ground. Tiago smiles.",
+   "rustam": "Finn calls him \"the rooftop boy\". Rustam does not find it funny.",
+   "meilin": "She answers none of his jokes. It is the first time silence has rattled him.",
+   "samandar": "Samandar offers tea. Finn asks if there is anything stronger.",
+   "jameel": "Finn runs out of things to say to a man who cannot be provoked.",
+   "babasher": "He tells the champion he fights well for his age. A mistake.",
+   "lekan": "Finn has talked at him all tournament and has not had one word back."
+  },
+  "ending": [
+   "The bell goes. Finn opens his mouth to gloat, stops, and for once says only \"Fair play,\" and shakes Lekan's hand.",
+   "Clare harbour. A new boat with a green hull, the name FAIR PLAY painted on the bow, his father smiling at the wheel.",
+   "The pub again. Finn tells the story twice as long as it happened, Lekan's gift of a rungu hangs over the bar, and this time the room cheers."
+  ]
+ },
+ "laxman": {
+  "why": "He has written an app that predicts every fighter's next move, and he enters the Dangal as its live demo. His grandmother, who taught him kalari, is not impressed.",
+  "opening": [
+   "A Bengaluru office at midnight. Laxman, sunglasses on, sits alone among screens of fight footage while his app calls every move.",
+   "A video call to the ghats of Varanasi, where his grandmother practises kalari at dawn: \"Your machine knows the moves, beta. It does not know the fight.\"",
+   "He enters the Dangal. On his phone: \"Predicted champion: L. Rao, 97.3%\". \"Chalo, let's deploy.\""
+  ],
+  "order": [
+   "buck",
+   "finn",
+   "tiago",
+   "samandar",
+   "lekan",
+   "rustam",
+   "jameel",
+   "babasher",
+   "meilin"
+  ],
+  "fights": {
+   "buck": "App says 99%. Buck has never been in a database. He does not plan to start.",
+   "finn": "App says 96%. Finn talks faster than the app can transcribe.",
+   "tiago": "App says 93%. Tiago does something that is in none of his 400 hours of footage.",
+   "samandar": "App says 90%. The app has no entry for \"shawl\".",
+   "lekan": "App says 84%. No video of Lekan exists anywhere. For the first time Laxman fights blind.",
+   "rustam": "App says 77%. Lightning interferes with the phone.",
+   "jameel": "App says 70%. The app cannot find a weakness to recommend.",
+   "babasher": "App says 61%. Forty years of fights, and not one of them was filmed.",
+   "meilin": "App says: error, cannot predict. She has spent the whole Dangal learning things no one has recorded."
+  },
+  "ending": [
+   "Mid-fight the app crashes to a blue screen. Laxman pockets the phone, drops into his grandmother's stance, and wins on his own.",
+   "The ghats of Varanasi at dawn. He arrives with the Mace and takes off his sunglasses for the first time, for his grandmother.",
+   "The office again. The old app is deleted. A new one is on the screen, \"Kalari with Dadi\", with his grandmother teaching thousands. One comment, from Chengdu: \"Stance still weak.\""
+  ]
+ },
+ "buck": {
+  "why": "Every rodeo in Texas has banned him for brawling, and without rodeo money he is about to lose his grandfather's ranch. The Dangal is the one arena that has not thrown him out.",
+  "opening": [
+   "The Amarillo rodeo gate. A sign reads \"BUCK McCRAW: BANNED FOR LIFE\", beside the same sign from five other towns.",
+   "The ranch: a windmill, a few bulls, a FINAL NOTICE nailed to the door, and a white stallion in the corral.",
+   "A flyer blows against his boot: THE DANGAL. He shifts his toothpick. \"One arena left that ain't thrown me out. Yet.\""
+  ],
+  "order": [
+   "laxman",
+   "finn",
+   "tiago",
+   "meilin",
+   "lekan",
+   "jameel",
+   "rustam",
+   "babasher",
+   "samandar"
+  ],
+  "fights": {
+   "laxman": "A fella who wears sunglasses indoors. Buck has questions.",
+   "finn": "A bar-room row over whose round it is.",
+   "tiago": "Buck says rolling on the ground is for steers. Tiago disagrees.",
+   "meilin": "His rope has caught bulls at full gallop. It cannot catch her.",
+   "lekan": "Two cattlemen compare herds, and it turns into a matter of pride.",
+   "jameel": "Buck jokes about the hat. He learns to take his own off first.",
+   "rustam": "He bet his hat no city boy could last a round. He needs the hat back.",
+   "babasher": "He calls the old man \"grandpa\". Once.",
+   "samandar": "A rider from Kabul walks onto the ranch and says the white stallion belonged to his father."
+  },
+  "ending": [
+   "Buck wins. The prize saves the ranch, and the FINAL NOTICE comes off the door.",
+   "He looks at the stallion, then at Samandar, and hands over the rope: \"A horse oughta be where he's loved.\"",
+   "The Amarillo rodeo, ban lifted. Buck is back on a bull, with Samandar cheering from the rail. In the corner of the picture, a brawl is already starting."
+  ]
+ },
+ "lekan": {
+  "why": "A long drought has dried the wells his village, its cattle and the elephants depend on. A deep well costs more than the village owns, and the Dangal prize would pay for it.",
+  "opening": [
+   "The Mara under a white sun, the riverbed cracked. Lekan leads his cattle and an old elephant matriarch to the last waterhole.",
+   "The elders sit under an acacia. The wells are failing. One elder holds out the Dangal invitation.",
+   "The village sings him off and he jumps the adumu higher than anyone. The elephant walks with him to the edge of the plain. \"Twende.\""
+  ],
+  "order": [
+   "laxman",
+   "buck",
+   "tiago",
+   "rustam",
+   "samandar",
+   "meilin",
+   "jameel",
+   "babasher",
+   "finn"
+  ],
+  "fights": {
+   "laxman": "Laxman follows him with a phone to get footage for his app. Lekan would rather not be data.",
+   "buck": "Two cattlemen compare herds, and it turns into a matter of pride.",
+   "tiago": "Tiago wants to get past the rungu. Lekan wants to see him try.",
+   "rustam": "Lekan asks whether the storm in his fists brings rain. He means it.",
+   "samandar": "The horseman and the man who walks with elephants argue about whose animal is braver.",
+   "meilin": "Two patient fighters. The bout begins with a full minute of nobody moving.",
+   "jameel": "Two herdsmen talk about their animals for an hour, then fight like lions.",
+   "babasher": "Lekan greets him as an elder first, and only then as an opponent.",
+   "finn": "Finn has talked at him for the whole Dangal. Lekan has not answered once."
+  },
+  "ending": [
+   "Finn is beaten and, at last, speechless. Lekan gives his longest speech of the Dangal: \"You fight well. You talk too much.\" Both laugh.",
+   "The Mara. A drilling rig strikes water and it fountains into the sky over children, cattle and elephants.",
+   "The plain is green after rain. Lekan leans on his rungu beside the matriarch and her calf, the Golden Mace planted by the new well. \"Ashe.\""
+  ]
+ }
+}
