@@ -171,6 +171,14 @@ var _cursor := {1: 0, 2: 1}
 var _arcade := false
 var _ladder: Array[String] = []
 var _ladder_i := 0
+## Arcade continues: three diamonds a run. Losing a match offers one with a ten-second countdown.
+const CONTINUES := 3
+const CONTINUE_COUNT := 10
+var _continues := CONTINUES
+var _continue_state := ""      # "count" (deciding), "yes" (taken), "over" (out of time or diamonds)
+var _continue_shown := -1      # the countdown digit last announced
+var _grey_mat: ShaderMaterial
+var _continue_fade: GradientTexture2D
 var _beaten: Array[String] = []
 var _map_from := ""
 var _map_to := ""
@@ -272,6 +280,8 @@ func _ready() -> void:
 		_smoke_test()
 	elif "--shots" in OS.get_cmdline_user_args():
 		_shots()
+	elif "--continue-shots" in OS.get_cmdline_user_args():
+		_continue_shots()
 	elif "--fx-shots" in OS.get_cmdline_user_args() or "--move-shots" in OS.get_cmdline_user_args():
 		_fx_shots()
 	else:
@@ -496,6 +506,40 @@ func _fx_shots() -> void:
 			await wait.call(0.22)
 			await snap.call("%s_ko_%d" % [p2.char_id, k])
 	print("FX SHOTS DONE")
+	get_tree().quit()
+
+
+## Developer check: the arcade continue screen.   -- --continue-shots <dir>
+func _continue_shots() -> void:
+	var args := OS.get_cmdline_user_args()
+	var at := args.find("--continue-shots")
+	var dir: String = args[at + 1] if args.size() > at + 1 else "/tmp/contshots"
+	DirAccess.make_dir_recursive_absolute(dir)
+	FileAccess.open(dir + "/.gdignore", FileAccess.WRITE)
+	var snap := func(shot_name: String) -> void:
+		await RenderingServer.frame_post_draw
+		get_viewport().get_texture().get_image().save_png("%s/%s.png" % [dir, shot_name])
+	_arcade = true
+	_cursor = {1: 4, 2: 0}
+	_ladder.assign(Characters.ROSTER.filter(func(x): return x != _id(1)))
+	_ladder_i = 0
+	_map_from = _id(1)
+	_continues = 2
+	_enter_continue()
+	await get_tree().create_timer(1.75 * Engine.time_scale, true, false, false).timeout
+	await snap.call("continue_count_9")
+	phase_time = 8.75
+	await snap.call("continue_count_2")
+	_continues -= 1
+	_continue_state = "yes"
+	phase_time = 0.0
+	await get_tree().create_timer(0.8 * Engine.time_scale, true, false, false).timeout
+	await snap.call("continue_yes")
+	_continues = 0
+	_enter_continue()
+	await get_tree().create_timer(2.5 * Engine.time_scale, true, false, false).timeout
+	await snap.call("continue_over")
+	print("CONTINUE SHOTS DONE")
 	get_tree().quit()
 
 
@@ -1036,6 +1080,8 @@ func _process(delta: float) -> void:
 		"champion":
 			if phase_time > 2.0 and (_pressed("start") or _pressed("p1_punch") or _pressed("p1_kick")):
 				_enter_title()
+		"continue":
+			_process_continue()
 		"intro":
 			if round_num == 1 and _cue("entrance", 0.0):
 				# Jameel takes off his papakha before the first round
@@ -1395,6 +1441,9 @@ func _draw_hud() -> void:
 			return
 		"champion":
 			_draw_champion(font)
+			return
+		"continue":
+			_draw_continue(font)
 			return
 		"stage":
 			_draw_stage_select(font)
@@ -1780,6 +1829,7 @@ func _start_arcade() -> void:
 	_ladder.shuffle()
 	_ladder_i = 0
 	_beaten.clear()
+	_continues = CONTINUES
 	_enter_map(me)
 
 
@@ -1876,8 +1926,7 @@ func _process_arcade_victory() -> void:
 		_enter_title()
 	elif _pressed("start") or _pressed("p1_punch"):
 		if not won:
-			# try the same opponent again
-			_enter_map(_map_from)
+			_enter_continue()
 			return
 		_beaten.append(_map_to)
 		_ladder_i += 1
@@ -1888,6 +1937,120 @@ func _process_arcade_victory() -> void:
 			Sound.announce("you_win")
 		else:
 			_enter_map(_map_to)
+
+
+## Arcade, after a lost match: the beaten fighter, a countdown, and his diamonds.
+func _enter_continue() -> void:
+	_clear_match()
+	phase = "continue"
+	phase_time = 0.0
+	_cues.clear()
+	_continue_shown = -1
+	_continue_state = "count" if _continues > 0 else "over"
+	Sound.music_volume(-22.0)
+	if _continue_state == "count":
+		Sound.announce("continue")
+	else:
+		_continue_over()
+
+
+func _continue_over() -> void:
+	_continue_state = "over"
+	phase_time = 0.0
+	# his cry, slowed to a long groan, as the colour drains out of the scene
+	Sound.voice(str(Characters.get_def(_id(1))["voice"]), 1, "ko_cry", 1.0, 0.68)
+	Sound.announce("game_over")
+
+
+func _process_continue() -> void:
+	match _continue_state:
+		"count":
+			var left := CONTINUE_COUNT - int(phase_time - 0.6)
+			if phase_time > 0.6 and left != _continue_shown and left >= 0:
+				_continue_shown = left
+				Sound.sfx("menu_move", -2.0 if left > 3 else 1.0, 0.0)
+				Sound.announce("count_%d" % left)
+			if phase_time > 0.4 and (_pressed("start") or _pressed("p1_punch")):
+				_continues -= 1
+				_continue_state = "yes"
+				phase_time = 0.0
+				Sound.sfx("menu_select", 0.0, 0.0)
+				Sound.sfx("ultra_charge", -6.0, 0.0)
+				Sound.voice(str(Characters.get_def(_id(1))["voice"]), 1, "special_shout")
+			elif left < 0 or (phase_time > 0.4 and _pressed("p1_kick")):
+				_continue_over()
+		"yes":
+			if phase_time > 2.2:
+				hud.material = null
+				_enter_map(_map_from)       # back on the plane to the same opponent
+		"over":
+			if phase_time > 6.0 or (phase_time > 2.5 and (_pressed("start") or _pressed("p1_punch")
+					or _pressed("p1_kick"))):
+				hud.material = null
+				_arcade = false
+				_enter_title()
+
+
+func _draw_diamond(c: Vector2, r: float, filled: bool) -> void:
+	var pts := PackedVector2Array([c + Vector2(0, -r * 1.25), c + Vector2(r, 0), c + Vector2(0, r * 1.25), c + Vector2(-r, 0)])
+	if filled:
+		hud.draw_colored_polygon(pts, Color(0.25, 0.85, 1.0))
+		hud.draw_colored_polygon(PackedVector2Array([pts[0], pts[1], c]), Color(0.75, 0.97, 1.0))
+		hud.draw_colored_polygon(PackedVector2Array([pts[2], pts[3], c]), Color(0.1, 0.55, 0.85))
+	else:
+		hud.draw_colored_polygon(pts, Color(0.1, 0.12, 0.18, 0.85))
+	pts.append(pts[0])
+	hud.draw_polyline(pts, Color(1, 1, 1, 0.9 if filled else 0.35), 2.5, true)
+
+
+func _draw_continue(font: Font) -> void:
+	var me := _id(1)
+	# the whole screen loses its colour when he does not go on
+	if _continue_state == "over":
+		if _grey_mat == null:
+			_grey_mat = ShaderMaterial.new()
+			var sh := Shader.new()
+			sh.code = "shader_type canvas_item;\nuniform float amount = 0.0;\nvoid fragment() {\n\tvec4 c = texture(TEXTURE, UV) * COLOR;\n\tfloat g = dot(c.rgb, vec3(0.299, 0.587, 0.114));\n\tCOLOR = vec4(mix(c.rgb, vec3(g) * 0.8, amount), c.a);\n}\n"
+			_grey_mat.shader = sh
+		_grey_mat.set_shader_parameter("amount", clampf(phase_time / 1.6, 0.0, 1.0))
+		hud.material = _grey_mat
+	hud.draw_rect(Rect2(0, 0, 1280, 720), Color(0.03, 0.02, 0.06))
+	if _continue_state == "yes":
+		# he is back: his aura picture bursts in over the beaten one
+		var tex := _art_tex("res://assets/title/%s.jpg" % me)
+		var k: float = clampf(phase_time / 0.25, 0.0, 1.0)
+		if tex != null:
+			var z: float = 1.12 - 0.08 * clampf(phase_time / 2.2, 0.0, 1.0)
+			var sz: Vector2 = Vector2(1280, 720) * z
+			hud.draw_texture_rect(tex, Rect2(Vector2(640, 360) - sz * 0.5, sz), false, Color(1, 1, 1, k))
+		hud.draw_rect(Rect2(0, 0, 1280, 720), Color(1, 1, 1, 0.85 * (1.0 - clampf(phase_time / 0.35, 0.0, 1.0))))
+		_neon(_disp_font, Vector2(0, 640), "BACK IN THE DANGAL", 64, Color(1, 0.85, 0.2))
+	else:
+		_portrait(me, "beaten", Rect2(0, 0, 760, 720), _mirror_for(me, "beaten", 1), Color(0.8, 0.84, 0.95))
+		hud.draw_rect(Rect2(700, 0, 580, 720), Color(0.03, 0.02, 0.06, 0.9))
+		if _continue_fade == null:
+			_continue_fade = _gradient([0.0, 1.0], [Color(0.03, 0.02, 0.06, 0.0), Color(0.03, 0.02, 0.06, 0.9)],
+					Vector2(1, 0))
+		hud.draw_texture_rect(_continue_fade, Rect2(520, 0, 180, 720), false)
+		if _continue_state == "count":
+			_neon(_disp_font, Vector2(700, 150), "CONTINUE?", 78, Color(1, 0.85, 0.2), 580.0)
+			var left: int = clampi(CONTINUE_COUNT - int(phase_time - 0.6), 0, CONTINUE_COUNT)
+			# each digit slams in big and settles
+			var beat: float = fposmod(phase_time - 0.6, 1.0) if phase_time > 0.6 else 1.0
+			var size: int = int(300.0 * (1.0 + 0.28 * maxf(0.0, 1.0 - beat / 0.22)))
+			var col := Color(1, 1, 1) if left > 3 else Color(1.0, 0.3, 0.25)
+			hud.draw_string(_disp_font, Vector2(706, 458), str(left), HORIZONTAL_ALIGNMENT_CENTER, 580, size, Color(0, 0, 0, 0.6))
+			hud.draw_string(_disp_font, Vector2(700, 452), str(left), HORIZONTAL_ALIGNMENT_CENTER, 580, size, col)
+		else:
+			_neon(_disp_font, Vector2(700, 330), "GAME OVER", 96, Color(0.85, 0.85, 0.85), 580.0)
+			_outlined(font, Vector2(350, 392), "%s leaves the Dangal" % Characters.get_def(me)["name"], 22, Color.WHITE)
+	# the diamonds
+	if _continue_state != "yes":
+		for i in CONTINUES:
+			_draw_diamond(Vector2(990 - (CONTINUES - 1) * 37 + i * 74, 560), 22.0, i < _continues)
+		hud.draw_string(_caps_font, Vector2(700, 622), "CONTINUES", HORIZONTAL_ALIGNMENT_CENTER, 580, 18, Color(1, 1, 1, 0.7))
+	if _continue_state == "count":
+		_key_hints(826, 700, [["J"], "or", ["ENTER"], "Continue", ["K"], "Give up"])
 
 
 func _draw_champion(font: Font) -> void:
@@ -2091,7 +2254,7 @@ func _draw_victory(font: Font) -> void:
 		var hint := "Enter / Start: rematch      Kick: character select"
 		if _arcade:
 			hint = ("Punch / Enter: next fight      Kick: quit" if _champ.player == 1
-					else "Punch / Enter: try again      Kick: quit")
+					else "Punch / Enter: continue      Kick: quit")
 		hud.draw_string(font, Vector2(0, 712), hint, HORIZONTAL_ALIGNMENT_CENTER, 1280, 16, Color(1, 1, 1, 0.7))
 
 
