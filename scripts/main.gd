@@ -909,8 +909,12 @@ func _select_input(p: int) -> void:
 			Sound.sfx("menu_move", -4.0, 0.0)
 	elif _pressed("p%d_punch" % p) or (p == 1 and _pressed("start")):
 		_locked_in[p] = true
+		Sound.announce("name_%s" % _id(p))       # the announcer calls the chosen fighter's name,
 		var id: String = Characters.ROSTER[_cursor[p]]
-		Sound.voice(Characters.get_def(id)["voice"], p, "intro")
+		var who: String = Characters.get_def(id)["voice"]
+		get_tree().create_timer(1.05).timeout.connect(func():     # then he says his own line
+			if phase == "select" and _locked_in[p]:
+				Sound.voice(who, p, "intro"))
 
 
 func _process_select() -> void:
@@ -921,7 +925,7 @@ func _process_select() -> void:
 		if _locked_in[1]:
 			if not _cues.has("go"):
 				_cues["go"] = phase_time
-			elif phase_time - float(_cues["go"]) > 1.0:
+			elif phase_time - float(_cues["go"]) > 1.5:      # long enough for his name to be called
 				_cues.clear()
 				_start_arcade()
 		return
