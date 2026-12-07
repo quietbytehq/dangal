@@ -28,6 +28,8 @@ const THROW_GRAB := 0.3        # seconds holding the opponent before the throw
 const THROW_CLIP_TIME := 1.35  # seconds a throw takes when the fighter has a proper throw clip
 const THROW_BEATS := [0.2, 0.45, 0.58, 0.8]   # grab, overhead, release, landing: parts of the clip
 const THROWS := {
+	"boss": {"name": "DEMON'S GRIP", "path": "slam", "grab": "jab", "throw": "crouch_punch",
+			"fly": 0.8, "damage": 240, "quake": 24.0, "vfx": "rock_burst", "hold": 0.92},
 	"rustam": {"name": "PAHLAVAN SUPLEX", "path": "behind", "grab": "jab", "throw": "crouch_punch",
 			"fly": 0.75, "damage": 140, "quake": 14.0, "vfx": "rock_burst"},
 	"babasher": {"name": "SHER POWER SLAM", "path": "slam", "grab": "jab", "throw": "crouch_punch",
@@ -227,6 +229,15 @@ func release_clip(anim: String) -> void:
 
 # ---------------------------------------------------------------- input layer
 
+## Runs after the normal CPU choice for a giant: no jumping, no crouching, and a share of his
+## punches become the two-fisted overhead smash (down + punch).
+func _cpu_giant_think() -> void:
+	_cpu_held.erase("up")
+	_cpu_held.erase("down")
+	if _cpu_pressed.get("punch", false) and randf() < 0.4:
+		_cpu_held["down"] = true
+
+
 func _held(a: String) -> bool:
 	if cpu:
 		return _cpu_held.get(a, false)
@@ -282,6 +293,8 @@ func _physics_process(delta: float) -> void:
 		_drop_special_fx()
 	if cpu and not locked:
 		_cpu_think(delta)
+		if def.get("giant", false):
+			_cpu_giant_think()
 	_track_motion()
 
 	match state:
@@ -364,8 +377,8 @@ func _grounded(delta: float) -> void:
 		if _did_quarter_circle() and kick_special_cd <= 0.0 and has_anim("kick_special"):
 			_start_kick_special()
 		else:
-			_start_attack("crouch_kick" if _held("down") else "roundhouse")
-	elif _held("up"):
+			_start_attack("crouch_kick" if _held("down") and has_anim("crouch_kick") else "roundhouse")
+	elif _held("up") and has_anim("jump"):
 		# The jump clip already contains the vertical motion, so the node stays
 		# on the floor and only drifts sideways. The hurtbox follows the arc.
 		var dir := int(_held("right")) - int(_held("left"))
@@ -374,7 +387,7 @@ func _grounded(delta: float) -> void:
 		_play("jump", _length("jump") / JUMP_TIME)
 	elif _held(_back()) and _under_threat():
 		_guard(_held("down"))
-	elif _held("down"):
+	elif _held("down") and has_anim("crouch_kick"):
 		if state != "crouch":
 			state = "crouch"
 			_hold_pose("crouch_kick", CROUCH_POSE)
@@ -406,7 +419,7 @@ func _under_threat() -> bool:
 
 
 func _guard(crouching: bool) -> void:
-	var s := "crouch_block" if crouching else "block"
+	var s := "crouch_block" if crouching and (has_anim("crouch_block") or has_anim("crouch_kick")) else "block"
 	if state != s:
 		state = s
 		var anim := s if has_anim(s) else ("crouch_kick" if crouching else "idle")
@@ -615,7 +628,7 @@ func _special() -> void:
 			Sound.sfx("ground_pound", 0.0, 0.03)
 			quake.emit(14.0)
 		else:
-			shot.position = position + Vector2(facing * H * 0.55, -H * 0.62)
+			shot.position = position + Vector2(facing * H * 0.55, -H * float(def.get("special_height", 0.62)))
 			Sound.sfx("fireball_launch", -2.0, 0.03)
 		get_parent().add_child(shot)
 
@@ -625,7 +638,7 @@ func _special() -> void:
 ## Hit flash, or the glowing aura while an ultra powers up.
 ## Up close, grounded, and the opponent is standing or crouching (not mid-air, not already down).
 func _can_throw() -> bool:
-	if opponent == null or not THROWS.has(char_id):
+	if opponent == null or not THROWS.has(char_id) or opponent.def.get("unthrowable", false):
 		return false
 	if opponent.state in AIR_STATES or opponent.state in THROWN_STATES or opponent.state in ["ko", "throw", "ultra", "intro"]:
 		return false
@@ -731,7 +744,8 @@ func _throw_with_clip(v: Fighter, th: Dictionary) -> void:
 	var near := H * 0.36
 	var fall: Array = v._thrown_frames()       # knockdown frames: leaving his feet, flat in the air, flat on the floor
 	var grip := Vector2(position.x + facing * near, floor_y - v.H * 0.5)             # seized, chest to chest
-	var above := Vector2(position.x + facing * H * 0.04, floor_y - H * 1.2 - v.H * 0.08)   # lying on his raised hands
+	var above := Vector2(position.x + facing * H * 0.04,
+			floor_y - H * float(th.get("hold", 1.2)) - v.H * 0.08)                         # lying on his raised hands
 	var drop_x := clampf(position.x + facing * H * 0.62, bounds.x, bounds.y)        # where his feet point lands
 	if q < beats[0]:
 		# reaching in: he is pulled into the grip and flinches
@@ -916,6 +930,15 @@ func take_hit(damage: int, push: float, hitstun: float, from_dir: int, low := fa
 		health_changed.emit(self, health)
 		return false
 
+	# a giant shrugs off light blows: they hurt him but do not stop what he is doing
+	if damage < int(def.get("armor", 0)) and health - damage > 0 and state != "hit":
+		health -= damage
+		flash = 0.08
+		gain_meter(5.0)
+		health_changed.emit(self, health)
+		landed_hit.emit(self, false)
+		return true
+
 	# hits that land while already stunned chain into a combo
 	combo = combo + 1 if state == "hit" else 1
 	health = max(health - damage, 0)
@@ -1059,9 +1082,13 @@ func _cpu_think(delta: float) -> void:
 	var think: Array = [[0.35, 0.70], [0.18, 0.45], [0.10, 0.26]][cpu_level]
 	var block_chance: float = [0.25, 0.55, 0.82][cpu_level]
 	var special_chance: float = [0.15, 0.30, 0.40][cpu_level]
-	_cpu_timer = randf_range(think[0], think[1])
+	_cpu_timer = randf_range(think[0], think[1]) * float(def.get("cpu_pace", 1.0))
 	_cpu_held.clear()
 	var dist: float = abs(opponent.position.x - position.x)
+	# its ranges are measured in body heights; a giant's are shortened to what his arms really reach
+	var R: float = H * float(def.get("cpu_range", 1.0))
+	if def.get("giant", false):
+		block_chance *= 0.35            # he trusts his hide more than his guard
 	var fwd := _forward()
 	var back := _back()
 
@@ -1073,15 +1100,15 @@ func _cpu_think(delta: float) -> void:
 	for n in get_parent().get_children():
 		if n is Fireball and n.owner_fighter == opponent:
 			var gap: float = (n.position.x - position.x) * -n.direction
-			if gap > 0.0 and gap < H * 1.3 and randf() < block_chance:
-				if n.kind == "shockwave":
+			if gap > 0.0 and gap < R * 1.3 and randf() < block_chance:
+				if n.kind == "shockwave" and has_anim("jump"):
 					_cpu_held["up"] = true
 				else:
 					_cpu_held[back] = true
 				return
 
 	# Block when the opponent is attacking up close.
-	if opponent.state in ATTACKING and dist < H * 1.1 and randf() < block_chance:
+	if opponent.state in ATTACKING and dist < R * 1.1 and randf() < block_chance:
 		_cpu_held[back] = true
 		if opponent.state == "crouch_kick":
 			_cpu_held["down"] = true
@@ -1089,7 +1116,7 @@ func _cpu_think(delta: float) -> void:
 
 	# Fighters with a leaping move use it to knock a jumping opponent out of the air.
 	var can_leap: bool = has_leap_special() and kick_special_cd <= 0.0 and state in ["idle", "walk"]
-	if can_leap and opponent.state in AIR_STATES and dist < H * 1.2 \
+	if can_leap and opponent.state in AIR_STATES and dist < R * 1.2 \
 			and randf() < [0.2, 0.45, 0.7][cpu_level]:
 		_cpu_held["down"] = true
 		_cpu_pressed["special"] = true
@@ -1097,17 +1124,17 @@ func _cpu_think(delta: float) -> void:
 
 	# The CPU fights from a distance: it likes about a body-length and a half of space, steps in
 	# to strike, then backs out again, so special moves get room to be thrown and seen.
-	var keep: float = H * 1.45
-	var wall_behind: bool = (position.x - bounds.x < H * 0.5) if facing == 1 else (bounds.y - position.x < H * 0.5)
+	var keep: float = R * 1.45
+	var wall_behind: bool = (position.x - bounds.x < R * 0.5) if facing == 1 else (bounds.y - position.x < R * 0.5)
 	_cpu_retreat -= _cpu_timer
 	if _cpu_retreat > 0.0 and not wall_behind and dist < keep:
 		_cpu_held[back] = true
-		if dist < H * 0.9 and randf() < 0.25:
+		if dist < R * 0.9 and randf() < 0.25:
 			_cpu_held["up"] = true          # hop back out of trouble
 		return
 	_cpu_retreat = 0.0
 
-	if dist > H * 1.9:
+	if dist > R * 1.9:
 		# far away: throw the special, otherwise walk up to fighting distance
 		if special_cd <= 0.0 and randf() < special_chance * 2.0:
 			_cpu_pressed["special"] = true
@@ -1116,7 +1143,7 @@ func _cpu_think(delta: float) -> void:
 			_cpu_held[fwd] = true
 		else:
 			_cpu_held[fwd] = true
-	elif dist > H * 1.0:
+	elif dist > R * 1.0:
 		# its favourite range: specials, a lunge in, or a little footwork
 		var r := randf()
 		if r < special_chance and special_cd <= 0.0:
@@ -1131,7 +1158,7 @@ func _cpu_think(delta: float) -> void:
 			_cpu_held[fwd] = true           # step in to strike
 		elif r < special_chance + 0.62 and not wall_behind:
 			_cpu_held[back] = true
-	elif dist > H * 0.72:
+	elif dist > R * 0.72:
 		var r := randf()
 		if r < 0.30:
 			_cpu_pressed["kick"] = true

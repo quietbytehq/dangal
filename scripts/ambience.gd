@@ -5,6 +5,7 @@ extends Node2D
 ## Positions are in the 1280x720 stage space and match the painted backgrounds.
 
 var stage := 0          # index into main.gd STAGES: 0 Karachi, 1 Hunza, 2 Amazon, 3 China have their own sets
+var snow := false       # set by main.gd before setup(): a blizzard instead of a stage's own set
 var t := 0.0
 var _items: Array = []  # moving things: kites, birds, petals, clouds...
 var _twinkles: Array = []
@@ -56,6 +57,10 @@ func setup(stage_idx: int) -> void:
 		for p in [Vector2(14, 95), Vector2(52, 98), Vector2(82, 97), Vector2(140, 122), Vector2(165, 124), Vector2(195, 130), Vector2(222, 140), Vector2(248, 152)]:
 			_twinkles.append({"p": p, "phase": randf() * TAU, "speed": randf_range(1.5, 3.0), "big": true,
 					"col": Color(1, 0.45, 0.25)})
+	elif snow:
+		# the Demon's Peak: a blizzard blowing across the summit
+		for i in 90:
+			_items.append(_new_flake(true))
 	elif stage == 1:
 		# Hunza: clouds over the peaks, eagles, blossom, the river catching the sun
 		for i in 5:
@@ -98,6 +103,12 @@ func _new_petal(anywhere: bool) -> Dictionary:
 			"col": Color(1, randf_range(0.75, 0.9), randf_range(0.75, 0.85), 0.9)}
 
 
+func _new_flake(anywhere: bool) -> Dictionary:
+	return {"kind": "flake", "x": randf_range(-200, 1280), "y": randf_range(-20, 700) if anywhere else -10.0,
+			"vx": randf_range(90, 190), "vy": randf_range(70, 150), "phase": randf() * TAU,
+			"r": randf_range(1.2, 3.2), "a": randf_range(0.45, 0.95)}
+
+
 func _process(delta: float) -> void:
 	t += delta
 	for it in _items:
@@ -124,6 +135,11 @@ func _process(delta: float) -> void:
 				it["y"] += it["vy"] * delta
 				if it["y"] > 700 or it["x"] < -20 or it["x"] > 1300:
 					it.merge(_new_petal(false), true)
+			"flake":
+				it["x"] += (it["vx"] + sin(t * 1.7 + it["phase"]) * 30.0) * delta
+				it["y"] += it["vy"] * delta
+				if it["y"] > 710 or it["x"] > 1300:
+					it.merge(_new_flake(false), true)
 			"firefly":
 				it["phase"] += delta * it["speed"]
 				it["x"] += cos(it["phase"] * 1.3) * 18.0 * delta
@@ -197,6 +213,8 @@ func _draw() -> void:
 				draw_set_transform(p, ang, Vector2(1.0, 0.45 + 0.4 * abs(sin(ang))))
 				draw_circle(Vector2.ZERO, r, it["col"])
 				draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+			"flake":
+				draw_circle(Vector2(it["x"], it["y"]), it["r"], Color(1, 1, 1, it["a"]))
 			"mote":
 				var a: float = 0.25 + 0.25 * sin(t * 1.5 + it["phase"])
 				draw_circle(Vector2(it["x"] + sin(t * 0.8 + it["phase"]) * 12.0, it["y"]), 1.6,

@@ -16,6 +16,9 @@ usage: python3 tools/add_anim.py <cut_dir> <id> <anim> [--recentre] [--stance-fi
   <cut_dir>     RGBA frames with the backdrop already removed, in playing order
   --stance-first  the first frame is only the standing pose for matching; the clip
                 starts at the second frame
+  --init N      start a new fighter from this clip (his idle): body height N cell pixels
+  --no-shadow   the frames have no floor shadow to remove (green-screen clips)
+  --loop        the clip loops (idle, walk)
   --recentre    keep the body's centre on the feet point in every frame (for dives
                 that travel inside the clip: the game moves the fighter instead)
 """
@@ -27,8 +30,14 @@ from scipy import ndimage
 cut_dir, fid, anim = sys.argv[1], sys.argv[2], sys.argv[3]
 recentre = "--recentre" in sys.argv
 stance_first = "--stance-first" in sys.argv
+no_shadow = "--no-shadow" in sys.argv
+init = int(sys.argv[sys.argv.index("--init") + 1]) if "--init" in sys.argv else 0
 DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "assets", fid)
 meta_path = f"{DIR}/{fid}_sprites.json"
+if init and not os.path.exists(meta_path):
+    os.makedirs(DIR, exist_ok=True)
+    json.dump({"frame_width": 2, "frame_height": 2, "fps": 12, "format": 2, "feet_anchor": {"x": 0, "y": 0}, "body_height": init,
+               "card": f"{fid}_card.png", "animations": {}}, open(meta_path, "w"))
 meta = json.load(open(meta_path))
 fw, fh = meta["frame_width"], meta["frame_height"]
 ax, ay = meta["feet_anchor"]["x"], meta["feet_anchor"]["y"]
@@ -46,7 +55,9 @@ def shadow_like(rgb):
 def floor_line(im):
     """The row the feet stand on in the standing frame (the shadow below them not counted)."""
     a = np.asarray(im)
-    body = (a[..., 3] > 100) & ~shadow_like(a[..., :3].astype(int))
+    body = a[..., 3] > 100
+    if not no_shadow:
+        body &= ~shadow_like(a[..., :3].astype(int))
     rows = np.where(body.sum(axis=1) > 3)[0]
     return int(rows[-1])
 
@@ -55,8 +66,9 @@ def clean(im, floor):
     """Drop the floor shadow and anything not attached to the fighter (dust, specks)."""
     a = np.asarray(im).copy()
     alpha = a[..., 3]
-    band = slice(max(floor - 24, 0), a.shape[0])
-    alpha[band][shadow_like(a[band][..., :3].astype(int))] = 0
+    if not no_shadow:
+        band = slice(max(floor - 24, 0), a.shape[0])
+        alpha[band][shadow_like(a[band][..., :3].astype(int))] = 0
     solid = alpha > 100
     lab, n = ndimage.label(solid)
     if n == 0:
@@ -155,7 +167,10 @@ for i, (p, x, y) in enumerate(placed):
     sheet.paste(p, ((i % cols) * fw + x, (i // cols) * fh + y))
 sheet.save(f"{DIR}/{fid}_{anim}.png")
 meta["animations"][anim] = {"file": f"{fid}_{anim}.png", "frames": len(placed), "columns": cols,
-                            "rows": rows, "loop": False}
+                            "rows": rows, "loop": "--loop" in sys.argv}
 json.dump(meta, open(meta_path, "w"), indent=1)
+card_path = f"{DIR}/{meta.get('card', fid + '_card.png')}"
+if not os.path.exists(card_path):
+    sheet.crop((0, 0, fw, fh)).save(card_path, optimize=True)      # the first frame, as the select-screen card
 subprocess.run([sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)), "trim_sheets.py"),
                 DIR, fid, anim], check=True)

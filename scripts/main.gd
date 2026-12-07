@@ -47,6 +47,9 @@ const STAGES := [
 	{"name": "MAASAI VILLAGE, NAROK", "home": "lekan", "image": "res://assets/stage/maasai_village.png", "music": "stage_kenya",
 		"video": "res://assets/stage/maasai_village_loop.ogv", "crowd": "res://assets/audio/sfx/crowd_maasai.ogg",
 		"props": [["basket", 115.0], ["firewood", 245.0], ["basket", 1160.0], ["firewood", 1045.0]]},
+	# the arcade's last fight only: not offered when choosing a stage
+	{"name": "THE DEMON'S PEAK, DAMAVAND", "home": "boss", "hidden": true, "snow": true,
+		"image": "res://assets/stage/demon_peak.png", "music": "stage_dagestan", "props": []},
 ]
 const LEVELS := ["EASY", "NORMAL", "HARD"]
 const TITLE_ITEMS := ["ARCADE", "VERSUS", "OPTIONS", "HOW TO PLAY", "QUIT"]
@@ -179,6 +182,7 @@ var _panel_i := 0
 var _panel_at := 0.0             # phase_time when the current picture came up
 var _story_done := Callable()    # what happens after the last picture
 var _story_seen := {}            # opponents whose fight picture has been shown this run
+var _boss_on := false            # the arcade's last fight, against the White Demon, is under way
 ## Arcade continues: three diamonds a run. Losing a match offers one with a ten-second countdown.
 const CONTINUES := 3
 const CONTINUE_COUNT := 10
@@ -292,6 +296,10 @@ func _ready() -> void:
 		_continue_shots()
 	elif "--story-shots" in OS.get_cmdline_user_args():
 		_story_shots()
+	elif "--boss-shots" in OS.get_cmdline_user_args():
+		_boss_shots()
+	elif "--boss-sim" in OS.get_cmdline_user_args():
+		_boss_sim()
 	elif "--fx-shots" in OS.get_cmdline_user_args() or "--move-shots" in OS.get_cmdline_user_args():
 		_fx_shots()
 	else:
@@ -410,6 +418,26 @@ func _smoke_test() -> void:
 		print("SMOKE stage %d ok: p1 %d hp, p2 %d hp, memory %d MB, textures %d MB" % [st, p1.health, p2.health,
 				Performance.get_monitor(Performance.MEMORY_STATIC) / 1048576,
 				Performance.get_monitor(Performance.RENDER_TEXTURE_MEM_USED) / 1048576])
+	# and the arcade's last fight: the first fighter against the White Demon, on his mountain
+	_clear_match()
+	_cursor = {1: 0, 2: 1}
+	_boss_on = true
+	for st in STAGES.size():
+		if STAGES[st].get("home", "") == Characters.BOSS:
+			_set_stage(st)
+	_start_match()
+	p1.cpu = true
+	p1.cpu_level = 2
+	p1.meter = 100.0
+	p2.meter = 100.0
+	phase = "fight"
+	p1.locked = false
+	p2.locked = false
+	p2.position.x = p1.position.x + p2.H * 0.4
+	p2._start_throw()
+	await get_tree().create_timer(10.0, true, false, true).timeout
+	print("SMOKE boss ok: p1 %d hp, boss %d hp" % [p1.health, p2.health])
+	_boss_on = false
 	print("SMOKE PASSED")
 	get_tree().quit()
 
@@ -544,6 +572,155 @@ func _story_shots() -> void:
 			await RenderingServer.frame_post_draw
 			get_viewport().get_texture().get_image().save_png("%s/%s_%02d.png" % [dir, id, k])
 	print("STORY SHOTS DONE")
+	get_tree().quit()
+
+
+## Developer check: how hard is the demon? Rounds of CPU fighters against him, results printed.
+##   -- --boss-sim [rounds per fighter] [cpu level of the challenger 0-2] [fighter ids...]
+func _boss_sim() -> void:
+	var args := OS.get_cmdline_user_args()
+	var at := args.find("--boss-sim")
+	var rounds: int = int(args[at + 1]) if args.size() > at + 1 else 3
+	var level: int = int(args[at + 2]) if args.size() > at + 2 else 2
+	var only: Array = Array(args.slice(at + 3))
+	Engine.time_scale = 8.0
+	var wins := 0
+	var total := 0
+	for i in Characters.ROSTER.size():
+		if not only.is_empty() and not Characters.ROSTER[i] in only:
+			continue
+		var line := ""
+		for r in rounds:
+			_clear_match()
+			_cursor = {1: i, 2: 0}
+			_boss_on = true
+			p2_cpu = true
+			_start_match()
+			p1.cpu = true
+			p1.cpu_level = level
+			phase = "fight"
+			p1.locked = false
+			p2.locked = false
+			var t := 0.0
+			while p1.health > 0 and p2.health > 0 and t < 99.0:
+				await get_tree().create_timer(1.0, true, false, false).timeout
+				t += 1.0
+			total += 1
+			if p2.health <= 0:
+				wins += 1
+			line += "  %s %4d:%4d %2ds" % ["WIN " if p2.health <= 0 else ("lose" if p1.health <= 0 else "time"),
+					p1.health, p2.health, int(t)]
+		print("SIM %-9s%s" % [Characters.ROSTER[i], line])
+	print("SIM challengers won %d of %d rounds" % [wins, total])
+	get_tree().quit()
+
+
+## Developer check: the arcade's last fight, from its story pictures to every move of the demon.
+##   -- --boss-shots <dir> [player fighter id]
+func _boss_shots() -> void:
+	var args := OS.get_cmdline_user_args()
+	var at := args.find("--boss-shots")
+	var dir: String = args[at + 1] if args.size() > at + 1 else "/tmp/bossshots"
+	var me: String = args[at + 2] if args.size() > at + 2 else "rustam"
+	DirAccess.make_dir_recursive_absolute(dir)
+	FileAccess.open(dir + "/.gdignore", FileAccess.WRITE)
+	var snap := func(shot_name: String) -> void:
+		await RenderingServer.frame_post_draw
+		get_viewport().get_texture().get_image().save_png("%s/%s.png" % [dir, shot_name])
+	var wait := func(sec: float) -> void:
+		await get_tree().create_timer(sec * Engine.time_scale, true, false, false).timeout
+	_arcade = true
+	p2_cpu = true
+	_cursor = {1: Characters.ROSTER.find(me), 2: 0}
+	_ladder.assign(Characters.ROSTER.filter(func(x): return x != me))
+	_ladder_i = _ladder.size()
+	_continues = CONTINUES
+	_enter_boss()
+	for k in _panels.size():
+		_panel_i = k
+		_panel_at = phase_time - 6.0
+		await RenderingServer.frame_post_draw
+		await snap.call("story_%d" % k)
+	_go_versus()
+	await wait.call(5.2)
+	await snap.call("versus")
+	_start_match()
+	await wait.call(4.4)
+	p1.cpu = false
+	p2.cpu = false
+	p1.locked = true
+	p1.position.x = 760.0
+	p2.position.x = 420.0
+	p1.reset_physics_interpolation()
+	p2.reset_physics_interpolation()
+	await wait.call(0.2)
+	await snap.call("idle")
+	for move in ["jab", "roundhouse", "crouch_punch"]:
+		p1.position.x = p2.position.x + p2.H * 0.55
+		p1.health = p1.max_health
+		p2._set_idle()
+		p2._start_attack(move)
+		for k in 5:
+			await wait.call(float(p2.attacks[move]["time"]) / 5.5)
+			await snap.call("%s_%d" % [move, k])
+		await wait.call(1.0)
+	p1.position.x = p2.position.x + p2.H * 0.45
+	p1.health = p1.max_health
+	p1._set_idle()
+	p2._set_idle()
+	await wait.call(0.1)
+	if p2._can_throw():
+		p2._start_throw()
+		for k in 8:
+			await wait.call(Fighter.THROW_CLIP_TIME / 7.0)
+			await snap.call("throw_%d" % k)
+		await wait.call(1.8)
+	p1.health = p1.max_health
+	p1._set_idle()
+	p2._set_idle()
+	p1.position.x = 1000.0
+	p2.special_cd = 0.0
+	p2._start_special()
+	for k in 5:
+		await wait.call(p2.special_time * 0.3)
+		await snap.call("special_%d" % k)
+	await wait.call(1.0)
+	p1.health = p1.max_health
+	p1._set_idle()
+	p2._set_idle()
+	p1.position.x = p2.position.x + p2.H * 0.6
+	p2._start_kick_special()
+	for k in 5:
+		await wait.call(float(p2.attacks["kick_special"]["time"]) / 5.5)
+		await snap.call("kickspecial_%d" % k)
+	await wait.call(1.2)
+	p1.health = p1.max_health
+	p1._set_idle()
+	p2._set_idle()
+	p1.position.x = 900.0
+	p2.meter = Fighter.METER_MAX
+	p2._request_ultra()
+	for k in 10:
+		await wait.call(0.12 if k < 3 else p2.ultra_time / 7.0)
+		await snap.call("ultra_%02d" % k)
+	await wait.call(1.5)
+	# how he takes a hit, blocks, and goes down
+	p2._set_idle()
+	p2.take_hit(120, 200.0, 0.5, -1)
+	await wait.call(0.2)
+	await snap.call("hit")
+	await wait.call(0.8)
+	p2._guard(false)
+	await wait.call(0.1)
+	await snap.call("block")
+	p2._set_idle()
+	p2.take_hit(9000, 300.0, 0.5, -1)
+	for k in 6:
+		await wait.call(0.25)
+		await snap.call("ko_%d" % k)
+	await wait.call(4.0)
+	await snap.call("after_ko")
+	print("BOSS SHOTS DONE")
 	get_tree().quit()
 
 
@@ -739,6 +916,7 @@ func _set_stage(i: int) -> void:
 	bg.texture = tex
 	if tex:
 		bg.scale = Vector2(1280.0, 720.0) / tex.get_size()
+	ambience.snow = STAGES[i].get("snow", false)
 	ambience.setup(i)
 	var vpath: String = STAGES[i].get("video", "")
 	if vpath != "" and ResourceLoader.exists(vpath):
@@ -772,6 +950,7 @@ func _pressed(action: String) -> bool:
 
 func _enter_title() -> void:
 	_clear_match()
+	_boss_on = false
 	phase = "title"
 	phase_time = 0.0
 	_menu_idx = 0
@@ -879,6 +1058,7 @@ func _clear_match() -> void:
 
 func _enter_select() -> void:
 	_clear_match()
+	_boss_on = false
 	phase = "select"
 	phase_time = 0.0
 	_locked_in = {1: false, 2: false}
@@ -963,7 +1143,10 @@ func _process_select() -> void:
 func _process_stage() -> void:
 	if _pressed("p1_left") or _pressed("p1_right"):
 		var dir := 1 if _pressed("p1_right") else -1
-		_set_stage((stage_idx + dir + STAGES.size()) % STAGES.size())
+		var pick := (stage_idx + dir + STAGES.size()) % STAGES.size()
+		while STAGES[pick].get("hidden", false):
+			pick = (pick + dir + STAGES.size()) % STAGES.size()
+		_set_stage(pick)
 		Sound.sfx("menu_move", -4.0, 0.0)
 	elif _pressed("p1_kick") or _pressed("back"):
 		_locked_in[1] = false
@@ -981,6 +1164,8 @@ func _process_stage() -> void:
 # ---------------------------------------------------------------- versus close-ups
 
 func _id(p: int) -> String:
+	if p == 2 and _boss_on:
+		return Characters.BOSS
 	return Characters.ROSTER[_cursor[p]]
 
 
@@ -992,6 +1177,8 @@ func _process_versus() -> void:
 	if _cue("slam", 0.45):
 		Sound.sfx("ground_pound", -2.0, 0.0)
 		shake = 10.0
+	if _boss_on and _cue("bossname", 1.0):
+		Sound.announce("name_boss")
 	# the call-outs are shown as speech bubbles on the versus screen, not spoken
 	var skip := phase_time > 0.6 and (_pressed("start") or _pressed("p1_punch"))
 	if phase_time > 8.2 or skip:
@@ -1000,17 +1187,19 @@ func _process_versus() -> void:
 
 
 func _start_match() -> void:
-	var id1: String = Characters.ROSTER[_cursor[1]]
-	var id2: String = Characters.ROSTER[_cursor[2]]
+	var id1: String = _id(1)
+	var id2: String = _id(2)
 	var mirror := id1 == id2
 	_keep_fighters([id1, id2])
 	p1 = _spawn(1, id1, Color.WHITE, 1.0)
 	# mirror match: player 2 gets a cooler palette and a slightly deeper voice
-	p2 = _spawn(2, id2, Color(0.78, 0.9, 1.25) if mirror else Color.WHITE, 0.9 if mirror else 1.0)
+	# the demon speaks with a voice far below any man's
+	p2 = _spawn(2, id2, Color(0.78, 0.9, 1.25) if mirror else Color.WHITE,
+			0.6 if _boss_on else (0.9 if mirror else 1.0))
 	p1.opponent = p2
 	p2.opponent = p1
 	p2.cpu = p2_cpu
-	p2.cpu_level = cpu_level
+	p2.cpu_level = maxi(cpu_level, 1) if _boss_on else cpu_level
 	wins = {1: 0, 2: 0}
 	round_num = 1
 	Sound.play_music(STAGES[stage_idx]["music"])
@@ -1884,6 +2073,7 @@ func _start_arcade() -> void:
 	_beaten.clear()
 	_continues = CONTINUES
 	_story_seen.clear()
+	_boss_on = false
 	if st.is_empty():
 		_enter_map(me)
 	else:
@@ -1996,9 +2186,9 @@ func _process_arcade_victory() -> void:
 		if not won:
 			_enter_continue()
 			return
-		_beaten.append(_map_to)
-		_ladder_i += 1
-		if _ladder_i >= _ladder.size():
+		if _boss_on:
+			# the demon is down: the story can end
+			_boss_on = false
 			_clear_match()
 			var last := _story_panels(_id(1), "ending")
 			if last.is_empty():
@@ -2006,8 +2196,31 @@ func _process_arcade_victory() -> void:
 			else:
 				Sound.music_volume(-16.0)
 				_enter_story(last, _go_champion)
+			return
+		_beaten.append(_map_to)
+		_ladder_i += 1
+		if _ladder_i >= _ladder.size():
+			_enter_boss()
 		else:
 			_enter_map(_map_to)
+
+
+## All nine are beaten. One fight is left, and it is not against a man.
+func _enter_boss() -> void:
+	_clear_match()
+	_boss_on = true
+	for i in STAGES.size():
+		if STAGES[i].get("home", "") == Characters.BOSS:
+			_set_stage(i)
+	_prefetch_fighters([_id(1), Characters.BOSS])
+	Sound.music_volume(-16.0)
+	var me: String = Characters.get_def(_id(1))["name"]
+	_enter_story([
+		{"img": "res://assets/story/boss/peak.jpg", "tag": "THE LAST FIGHT",
+			"text": "Nine fighters beaten. But the Golden Mace is kept on a mountain, and the mountain has a keeper older than the Dangal itself."},
+		{"img": "res://assets/story/boss/demon.jpg", "tag": "THE LAST FIGHT   THE WHITE DEMON, MOUNT DAMAVAND",
+			"text": "The White Demon. Twice the size of any man, and no champion has ever carried the Mace past him. %s climbs anyway." % me.capitalize()},
+	], _go_versus)
 
 
 func _go_champion() -> void:
@@ -2167,12 +2380,17 @@ func _process_continue() -> void:
 		"yes":
 			if phase_time > 2.2:
 				hud.material = null
-				_enter_map(_map_from)       # back on the plane to the same opponent
+				if _boss_on:
+					_prefetch_fighters([_id(1), Characters.BOSS])
+					_go_versus()            # straight back up the mountain
+				else:
+					_enter_map(_map_from)   # back on the plane to the same opponent
 		"over":
 			if phase_time > 6.0 or (phase_time > 2.5 and (_pressed("start") or _pressed("p1_punch")
 					or _pressed("p1_kick"))):
 				hud.material = null
 				_arcade = false
+				_boss_on = false
 				_enter_title()
 
 
@@ -2266,7 +2484,7 @@ func _draw_stage_select(font: Font) -> void:
 		var ax: float = 640.0 + side * (half + bob)
 		hud.draw_colored_polygon(PackedVector2Array([Vector2(ax, 636), Vector2(ax, 660),
 				Vector2(ax + side * 16.0, 648)]), GOLD)
-	hud.draw_string(_ui_font, Vector2(0, 686), "%d / %d" % [stage_idx + 1, STAGES.size()], HORIZONTAL_ALIGNMENT_CENTER,
+	hud.draw_string(_ui_font, Vector2(0, 686), "%d / %d" % [stage_idx + 1, STAGES.size() - 1], HORIZONTAL_ALIGNMENT_CENTER,
 			1280, 16, Color(1, 1, 1, 0.6))
 	_key_hints(424, 710, [["A", "D"], "Change", ["J"], "or", ["ENTER"], "Fight!", ["K"], "Back"])
 
@@ -2309,7 +2527,7 @@ func _meter_bar(r: Rect2, f: Fighter, right_side: bool) -> void:
 
 
 ## Which way each close-up faces as drawn: -1 left, 1 right.
-const PORTRAIT_FACING := {"rustam_callout": -1, "babasher_callout": -1,
+const PORTRAIT_FACING := {"boss_callout": -1, "boss_win": -1, "rustam_callout": -1, "babasher_callout": -1,
 		"rustam_win": -1, "babasher_win": 1, "rustam_beaten": 1, "babasher_beaten": -1,
 		"tiago_callout": -1, "tiago_win": 1, "tiago_beaten": -1,
 		"meilin_callout": 1, "meilin_win": 1, "meilin_beaten": -1,
@@ -2328,7 +2546,7 @@ func _portrait(id: String, kind: String, r: Rect2, mirror: bool, tint := Color.W
 	var tex := _portrait_tex(id, kind)
 	if tex == null:
 		# fall back to the idle sprite if the close-up is missing
-		tex = _cards[id]["card"]
+		tex = _cards.get(id, {}).get("card")
 	if tex == null:
 		return
 	var ts := tex.get_size()
@@ -2438,7 +2656,8 @@ func _draw_victory(font: Font) -> void:
 	if phase_time > 1.5:
 		var hint := "Enter / Start: rematch      Kick: character select"
 		if _arcade:
-			hint = ("Punch / Enter: next fight      Kick: quit" if _champ.player == 1
+			hint = (("Punch / Enter: the ending      Kick: quit" if _boss_on else "Punch / Enter: next fight      Kick: quit")
+					if _champ.player == 1
 					else "Punch / Enter: continue      Kick: quit")
 		hud.draw_string(font, Vector2(0, 712), hint, HORIZONTAL_ALIGNMENT_CENTER, 1280, 16, Color(1, 1, 1, 0.7))
 

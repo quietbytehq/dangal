@@ -84,6 +84,8 @@ Every stage is an animated loop with its own music and crowd, and its own props:
 - The full list of controls and moves is in **HOW TO PLAY**, on the title screen and in the pause menu.
 - **Throw:** up close, Forward + Punch. The fighter seizes his opponent, heaves him overhead and slams him down. Throws can't be blocked.
 - **Leaping move:** Down + Special, for the four fighters who have one: Rustam's **Simurgh Rising** and Finn's **Emerald Uppercut** (leaping uppercuts that also knock a jumper out of the air), Jameel's **Caucasus Knee** (a flying knee) and Baba Sher's **Markhor Charge** (a flying headbutt across the floor).
+- **Story:** in Arcade every fighter has a story told in painted pictures: before the first fight, before each opponent, and at the end. Punch or Enter turns the page, Kick skips.
+- **The last fight:** beat all nine and the White Demon is waiting on Mount Damavand. He is nearly twice your size and hits twice as hard, cannot be thrown and shrugs off light blows, but he is slow and never jumps. Arcade only.
 - **Continues:** an arcade run has three continue diamonds. After a lost match you have ten seconds to spend one and fight the same opponent again.
 - **Combos:** hits that land while the opponent is still reeling count towards a combo.
 

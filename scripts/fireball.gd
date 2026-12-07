@@ -5,12 +5,14 @@ extends Node2D
 ##  - "shockwave": Baba Sher's ground pound. Rolls along the floor and must be jumped over.
 ##  - "phoenix": Mei Lin's Phoenix Palm. A bird of fire, a little faster than the fireball.
 ##  - "data": Laxman's Blue Screen. A crackling ball of blue lightning.
+##  - "frost": the White Demon's roar. A huge ball of freezing wind, twice the damage.
 
 ## How each flying kind looks: effect sheet, size on screen, colour of the glow under it.
 const LOOKS := {
 	"fireball": ["chi_orb", 0.42, Color(1.0, 0.45, 0.1, 0.22), 46.0],
 	"phoenix": ["phoenix", 0.85, Color(1.0, 0.4, 0.05, 0.14), 70.0],
 	"data": ["data_orb", 0.56, Color(0.2, 0.45, 1.0, 0.2), 48.0],
+	"frost": ["data_orb", 1.25, Color(0.75, 0.9, 1.0, 0.22), 110.0],
 }
 
 var kind := "fireball"
@@ -35,6 +37,8 @@ func _speed() -> float:
 
 
 func _damage() -> int:
+	if kind == "frost":
+		return 190
 	return 115 if kind == "shockwave" else 90
 
 
@@ -42,6 +46,8 @@ func _hit_shape() -> Rect2:
 	if kind != "shockwave":
 		if kind == "phoenix":
 			return Rect2(position - Vector2(46, 34), Vector2(92, 68))
+		if kind == "frost":
+			return Rect2(position - Vector2(70, 80), Vector2(140, 160))
 		return Rect2(position - Vector2(30, 30), Vector2(60, 60))
 	# low and wide: hits anything standing on the floor, misses jumpers
 	return Rect2(position.x - 45, position.y - 70, 90, 70)

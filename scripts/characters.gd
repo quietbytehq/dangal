@@ -10,7 +10,62 @@ extends RefCounted
 
 const ROSTER := ["rustam", "babasher", "tiago", "meilin", "jameel", "samandar", "finn", "laxman", "buck", "lekan"]
 
+## The arcade's last opponent. Not in ROSTER: he cannot be picked and never appears in versus.
+const BOSS := "boss"
+
 const DATA := {
+	"boss": {
+		"name": "THE WHITE DEMON",
+		"from": "Mount Damavand",
+		"country": "",
+		"flag": "",
+		"style": "Demon of the mountain",
+		"age": 0,
+		"height": "3.20 m",
+		"stats": {"POWER": 5, "SPEED": 2, "RANGE": 5, "DEFENSE": 5},
+		"fact": "Older than the Dangal itself. No champion has carried the Golden Mace home without facing him.",
+		"sprites": "res://assets/boss",
+		"json": "boss_sprites.json",
+		"voice": "babasher",
+		"giant": true,            # the CPU never jumps or crouches him
+		"unthrowable": true,
+		"armor": 70,              # blows lighter than this hurt him but do not stagger him
+		"cpu_range": 0.72,
+		"cpu_pace": 2.0,          # he takes his time between moves: that is the opening
+		"health": 1700,
+		"walk_speed": 165.0,
+		"push_width": 0.24,
+		"special": "frost",
+		"special_name": "FROST ROAR",
+		"special_time": 1.35,
+		"special_release": 0.5,
+		"special_height": 0.36,
+		"kick_special_name": "MOUNTAIN BREAKER",
+		"ultra": "avalanche",
+		"ultra_name": "WHITE AVALANCHE",
+		"ultra_time": 3.8,
+		"ultra_release": 0.8,
+		"ultra_damage": 520,
+		"callout_text": "Another champion. I have buried a hundred of you.",
+		"tease_text": "The Mace stays on my mountain.",
+		"groan_text": "Impossible... a man... has beaten me...",
+		"attacks": {
+			# claw swipe
+			"jab": {"damage": 110, "active": Vector2(0.30, 0.55), "time": 0.70,
+				"box": Rect2(0.08, -0.62, 0.62, 0.32), "hitstun": 0.40, "push": 240.0, "sfx": "punch"},
+			# stomping front kick: sends a man flying back
+			"roundhouse": {"damage": 170, "active": Vector2(0.40, 0.62), "time": 1.10,
+				"box": Rect2(0.06, -0.48, 0.66, 0.42), "hitstun": 0.50, "push": 420.0, "sfx": "kick", "quake": 8.0},
+			# two-fisted overhead smash (down + punch): slow, and it hits like a rockfall
+			"crouch_punch": {"damage": 200, "active": Vector2(0.50, 0.68), "time": 1.30,
+				"box": Rect2(0.04, -0.72, 0.60, 0.72), "hitstun": 0.60, "push": 300.0, "sfx": "kick",
+				"quake": 16.0, "vfx": "rock_burst"},
+			# Mountain Breaker: both fists into the ground
+			"kick_special": {"damage": 190, "active": Vector2(0.45, 0.65), "time": 1.30,
+				"move": 60.0, "box": Rect2(-0.10, -0.40, 1.00, 0.40), "hitstun": 0.60,
+				"push": 380.0, "sfx": "kick", "quake": 20.0, "vfx": "rock_burst"},
+		},
+	},
 	"rustam": {
 		"name": "RUSTAM",
 		"from": "Tehran",
