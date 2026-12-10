@@ -3,6 +3,7 @@ Type=Application
 Name=Dangal
 GenericName=Fighting Game
 Comment=2D arcade fighting game with ten fighters from around the world
+Comment[fr]=Jeu de bagarre d’arcade 2D avec dix combattants du monde entier
 Exec=dangal
 Icon=dangal
 Terminal=false
