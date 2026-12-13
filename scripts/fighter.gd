@@ -131,6 +131,7 @@ var _cpu_held := {}
 var _cpu_pressed := {}
 var _cpu_timer := 0.0
 var _special_fx: Vfx        # a spirit or glow that travels with a charging special
+var _lean := 0.0
 var _dust_air := false
 var _dash_dust := false
 var _shadow := FootShadow.new()
@@ -175,6 +176,8 @@ func setup(p: int, id: String, data: Dictionary, tint: Color, pitch := 1.0) -> v
 
 
 func reset_for_round(x: float) -> void:
+	_lean = 0.0
+	_sprite.rotation = 0.0
 	_dust_air = false
 	_dash_dust = false
 	position = Vector2(x, floor_y)
@@ -348,6 +351,13 @@ func _physics_process(delta: float) -> void:
 	_update_tint()
 	if state != "thrown":
 		_visual.position.y = -_extra_lift()
+	# Rotate the reaction pose around the existing feet anchor only.
+	# A local rotation is reflected when the parent faces left.
+	if state in ["hit", "block", "crouch_block"]:
+		_lean = move_toward(_lean, 0.0, delta * 0.24)
+	else:
+		_lean = 0.0
+	_sprite.rotation = _lean
 	_ground_shadow()
 	_cpu_pressed.clear()
 
@@ -937,6 +947,7 @@ func take_hit(damage: int, push: float, hitstun: float, from_dir: int, low := fa
 	if blocking:
 		health = max(health - int(damage * 0.1), 1)
 		slide = push * 0.6 * from_dir
+		_lean = 0.017 * facing * from_dir
 		flash = 0.05
 		_blockstun = BLOCKSTUN
 		_guard(_held("down"))
@@ -976,6 +987,7 @@ func take_hit(damage: int, push: float, hitstun: float, from_dir: int, low := fa
 		knocked_out.emit(self)
 	else:
 		state = "hit"
+		_lean = facing * from_dir * clampf(damage / 2500.0, 0.021, 0.044)
 		_play("hit", _length("hit") / max(hitstun, HIT_TIME))
 		say("hurt1" if randf() < 0.5 else "hurt2", 0.7)
 	return true
