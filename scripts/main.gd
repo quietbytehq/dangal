@@ -106,6 +106,7 @@ var shake := 0.0
 var hud: Control
 var _fps_label: Label
 var world: Node2D
+var _pan := 0.0
 var bg: Sprite2D
 var bg_video: VideoStreamPlayer
 ## Crowd noise of the current stage, played under the music during a match
@@ -1265,6 +1266,7 @@ func _spawn(p: int, id: String, tint: Color, pitch: float) -> Fighter:
 # ---------------------------------------------------------------- rounds
 
 func _start_round() -> void:
+	_pan = 0.0
 	for n in world.get_children():
 		if n is Vfx.Dust or n is Vfx.Contact or n is Fireball or n is UltraFx or n is Prop or n is PropPiece:
 			n.queue_free()
@@ -1418,10 +1420,47 @@ func _process(delta: float) -> void:
 		ambience.set_process(stage_on)
 
 	shake = max(shake - real * 30.0, 0.0)
-	world.position = Vector2(randf_range(-shake, shake), randf_range(-shake, shake))
+	var jitter := Vector2(randf_range(-shake, shake), randf_range(-shake, shake))
+	_frame_stage(real, jitter)
 	if _fps_label.visible:
 		_fps_label.text = "%d FPS" % Engine.get_frames_per_second()
 	hud.queue_redraw()
+
+
+# Follow the midpoint in display space only. The HUD stays on its own CanvasLayer.
+func _frame_stage(real: float, jitter: Vector2) -> void:
+	if phase not in ["intro", "fight", "ko"] or not p1 or not p2:
+		_pan = 0.0
+		world.position = Vector2.ZERO
+		bg.position = Vector2.ZERO
+		bg_video.position = Vector2.ZERO
+		ambience.position = Vector2.ZERO
+		bg_video.scale = Vector2.ONE
+		ambience.scale = Vector2.ONE
+		if bg.texture:
+			bg.scale = Vector2(1280, 720) / bg.texture.get_size()
+		return
+	var mid := (p1.position.x + p2.position.x) * 0.5
+	var target := clampf((640.0 - mid) * 0.09, -36.0, 36.0)
+	_pan = lerpf(_pan, target, 1.0 - exp(-real * 5.8))
+	# A fast cross-up must not push the other player's anchor off the screen.
+	var left := minf(p1.position.x, p2.position.x)
+	var right := maxf(p1.position.x, p2.position.x)
+	_pan = clampf(_pan, minf(0.0, 70.0 - left), maxf(0.0, 1210.0 - right))
+	world.position = jitter + Vector2(_pan, 0)
+	# Keep the still, crowd film and painted lights registered to one another.
+	# Overscan hides the edges even on the boss's hardest slam.
+	var zoom := 1.08
+	var offset := Vector2(640, 590) * (1.0 - zoom) - Vector2(_pan * 0.54, 0)
+	offset.y -= jitter.y - clampf(jitter.y, -10.0, 10.0)
+	offset.x -= jitter.x - clampf(jitter.x, -30.0, 30.0)
+	bg.position = offset
+	bg_video.position = offset
+	ambience.position = offset
+	bg_video.scale = Vector2.ONE * zoom
+	ambience.scale = bg_video.scale
+	if bg.texture:
+		bg.scale = Vector2(1280, 720) * zoom / bg.texture.get_size()
 
 
 func _unhandled_input(event: InputEvent) -> void:
