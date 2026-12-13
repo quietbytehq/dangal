@@ -131,6 +131,7 @@ var _cpu_held := {}
 var _cpu_pressed := {}
 var _cpu_timer := 0.0
 var _special_fx: Vfx        # a spirit or glow that travels with a charging special
+var _shadow := FootShadow.new()
 var _cpu_retreat := 0.0     # seconds left of backing off to open up space
 
 
@@ -157,6 +158,8 @@ func setup(p: int, id: String, data: Dictionary, tint: Color, pitch := 1.0) -> v
 	_fps = data["fps"]
 	# moved in _physics_process: let Godot smooth it between physics ticks on fast screens
 	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_ON
+	_shadow.z_index = -4
+	add_child(_shadow)
 	_visual = Node2D.new()
 	add_child(_visual)
 	_sprite = AnimatedSprite2D.new()
@@ -341,6 +344,7 @@ func _physics_process(delta: float) -> void:
 	_update_tint()
 	if state != "thrown":
 		_visual.position.y = -_extra_lift()
+	_ground_shadow()
 	_cpu_pressed.clear()
 
 
@@ -1203,3 +1207,24 @@ func _cpu_think(delta: float) -> void:
 	# press an attack while already airborne
 	if state == "jump" and randf() < 0.5:
 		_cpu_pressed["kick" if randf() < 0.5 else "punch"] = true
+
+
+# The painted jump already contains part of the arc. Use the whole lift here.
+class FootShadow extends Node2D:
+	var height_ratio := 0.0
+	var grounded_width := 1.0
+
+	func _draw() -> void:
+		var strength := 1.0 - height_ratio * 0.72
+		draw_set_transform(Vector2(0, 2), 0.0, Vector2(grounded_width * (1.0 - height_ratio * 0.34), 0.14))
+		for i in 7:
+			draw_circle(Vector2.ZERO, 118.0 - i * 12.0, Color(0.045, 0.026, 0.04, strength * (0.035 + i * 0.014)))
+
+
+func _ground_shadow() -> void:
+	var lift := _jump_lift()
+	if state == "thrown":
+		lift = maxf(0.0, -_visual.position.y)
+	_shadow.height_ratio = clampf(lift / H, 0.0, 1.0)
+	_shadow.grounded_width = H / 346.0 * (1.32 if state in ["ko", "down"] else 1.0)
+	_shadow.queue_redraw()
