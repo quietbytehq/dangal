@@ -90,11 +90,12 @@ func _physics_process(delta: float) -> void:
 
 	var target := owner_fighter.opponent
 	if target and _hit_shape().intersects(target.get_hurtbox()):
-		if target.take_hit(_damage(), 220.0, 0.45, direction, kind == "shockwave"):
+		if target.take_hit(_damage(), 220.0, 0.45, direction, kind == "shockwave",
+				_hit_shape().intersection(target.get_hurtbox()).get_center()):
 			Sound.sfx("kick" if kind == "shockwave" else "fireball_hit", 0.0, 0.03)
 			owner_fighter.gain_meter(8.0)
-		Vfx.spawn(get_parent(), "rock_burst" if kind == "shockwave" else "fire_burst",
-				position, 0.75 if kind == "shockwave" else 0.8)
+			Vfx.spawn(get_parent(), "rock_burst" if kind == "shockwave" else "fire_burst",
+					position, 0.75 if kind == "shockwave" else 0.8)
 		queue_free()
 	elif position.x < -100 or position.x > 1380:
 		queue_free()

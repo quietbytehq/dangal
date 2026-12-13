@@ -64,3 +64,46 @@ static func spawn(parent: Node, fx_name: String, pos: Vector2, scl := 1.0, flip 
 	if not bool(meta["loop"]):
 		v.animation_finished.connect(v.queue_free)
 	return v
+
+
+# A short, deterministic brush burst. Never consume the combat random stream.
+class Contact extends Node2D:
+	var guard := false
+	var age := 0.0
+
+	func _process(delta: float) -> void:
+		age += delta / 0.19
+		if age >= 1.0:
+			queue_free()
+		else:
+			queue_redraw()
+
+	func _draw() -> void:
+		var fade := 1.0 - age
+		var ink := Color("56cdff") if guard else Color("ff8a26")
+		var light := Color("deffff") if guard else Color("fff1ad")
+		var reach := 0.58 + sqrt(age) * 0.72
+		draw_circle(Vector2.ZERO, 30.0 * reach, Color(ink, 0.18 * fade))
+		if guard:
+			for i in 2:
+				var r := (33.0 + i * 9.0) * reach
+				draw_arc(Vector2(24, 0), r, 1.93, 4.35, 20, Color(ink if i else light, fade), (6.0 - i * 3.0) * fade, true)
+		for i in (6 if guard else 11):
+			var angle := 2.0 + 0.46 * i if guard else 0.15 + TAU * i / 11.0
+			var axis := Vector2.from_angle(angle)
+			var tip := axis * (34.0 + (i * 23) % 39) * reach
+			var base := tip * age * 0.86
+			var side := axis.orthogonal() * (3.0 + i % 4) * fade
+			draw_colored_polygon(PackedVector2Array([base + side, tip, base - side]), Color(ink, fade))
+			draw_line(base, tip * (0.9 + age * 0.09), Color(light, fade), 2.5 * fade, true)
+		draw_circle(Vector2.ZERO, 11.0 * fade, Color(light, fade))
+
+
+static func impact(parent: Node, at: Vector2, direction: int, damage: int, blocked: bool) -> void:
+	var mark := Contact.new()
+	mark.guard = blocked
+	mark.position = at
+	mark.z_index = 12
+	var size := 0.84 if blocked else clampf(0.48 + damage / 150.0, 0.65, 1.48)
+	mark.scale = Vector2(direction * size, size)
+	parent.add_child(mark)

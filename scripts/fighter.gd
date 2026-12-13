@@ -564,14 +564,14 @@ func _attacking() -> void:
 		_hits_done += 1
 		_next_hit_at = _time + 0.18
 		hit_landed = true
-		var contact := (box.get_center() + opponent.get_hurtbox().get_center()) * 0.5
+		var contact := box.intersection(opponent.get_hurtbox()).get_center()
 		var landed := opponent.take_hit(atk["damage"], atk["push"], atk["hitstun"], facing,
-				bool(atk.get("low", false)))
+				bool(atk.get("low", false)), contact)
 		if landed:
 			Sound.sfx(atk["sfx"])
 			gain_meter(9.0)
-			Vfx.spawn(get_parent(), str(atk.get("vfx", "fire_burst")), contact,
-					0.55 if atk.has("vfx") else 0.32)
+			if atk.has("vfx"):
+				Vfx.spawn(get_parent(), str(atk["vfx"]), contact, 0.55)
 		else:
 			gain_meter(3.0)
 
@@ -912,12 +912,15 @@ func celebrate() -> void:
 
 ## Returns true if the hit connected, false if it was blocked or ignored.
 ## Every attack can be blocked by holding back, standing or crouching.
-func take_hit(damage: int, push: float, hitstun: float, from_dir: int, low := false) -> bool:
+func take_hit(damage: int, push: float, hitstun: float, from_dir: int, low := false, contact := Vector2.INF) -> bool:
 	if state == "ko" or state in THROWN_STATES or round_over:
 		return false
 	var can_guard: bool = state in ["idle", "walk", "crouch", "block", "crouch_block"] and not locked
 	# any attack can be blocked by holding back, standing or crouching
 	var blocking: bool = can_guard and _held(_back())
+	if contact == Vector2.INF:
+		contact = position + Vector2(-from_dir * H * 0.15, -H * (0.22 if low else 0.55))
+	Vfx.impact(get_parent(), contact, from_dir, damage, blocking)
 	if blocking:
 		health = max(health - int(damage * 0.1), 1)
 		slide = push * 0.6 * from_dir

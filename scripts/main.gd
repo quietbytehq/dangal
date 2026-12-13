@@ -1049,7 +1049,7 @@ func _clear_match() -> void:
 	p1 = null
 	p2 = null
 	for n in world.get_children():
-		if n is Fireball or n is UltraFx or n is Vfx or n is Prop or n is PropPiece:
+		if n is Vfx.Contact or n is Fireball or n is UltraFx or n is Vfx or n is Prop or n is PropPiece:
 			n.queue_free()
 	banner = ""
 	winner_text = ""
@@ -1254,7 +1254,7 @@ func _spawn(p: int, id: String, tint: Color, pitch: float) -> Fighter:
 
 func _start_round() -> void:
 	for n in world.get_children():
-		if n is Fireball or n is UltraFx or n is Prop or n is PropPiece:
+		if n is Vfx.Contact or n is Fireball or n is UltraFx or n is Prop or n is PropPiece:
 			n.queue_free()
 	for spec in STAGES[stage_idx].get("props", []):
 		var prop := Prop.new()
