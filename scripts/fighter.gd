@@ -131,6 +131,8 @@ var _cpu_held := {}
 var _cpu_pressed := {}
 var _cpu_timer := 0.0
 var _special_fx: Vfx        # a spirit or glow that travels with a charging special
+var _dust_air := false
+var _dash_dust := false
 var _shadow := FootShadow.new()
 var _cpu_retreat := 0.0     # seconds left of backing off to open up space
 
@@ -173,6 +175,8 @@ func setup(p: int, id: String, data: Dictionary, tint: Color, pitch := 1.0) -> v
 
 
 func reset_for_round(x: float) -> void:
+	_dust_air = false
+	_dash_dust = false
 	position = Vector2(x, floor_y)
 	reset_physics_interpolation()
 	health = max_health
@@ -538,6 +542,9 @@ func _move_during_attack(delta: float) -> void:
 	var active: Vector2 = atk["active"]
 	var p := _progress()
 	if p >= active.x * 0.8 and p <= active.y:
+		if not _dash_dust and state == "special" and special_kind == "dash":
+			Vfx.dust(get_parent(), position, 0.72)
+			_dash_dust = true
 		position.x += facing * float(atk["move"]) * delta
 
 
@@ -581,6 +588,7 @@ func _attacking() -> void:
 
 
 func _start_special() -> void:
+	_dash_dust = false
 	state = "special"
 	special_spawned = false
 	special_cd = SPECIAL_COOLDOWN
@@ -834,6 +842,7 @@ func _carry(x: float, centre: Vector2, rot: float) -> void:
 
 
 func land_from_throw(damage: int) -> void:
+	Vfx.dust(get_parent(), position, 1.45)
 	_visual.rotation = 0.0
 	_visual.position = Vector2.ZERO
 	z_index = 0
@@ -960,7 +969,10 @@ func take_hit(damage: int, push: float, hitstun: float, from_dir: int, low := fa
 		state = "ko"
 		_play("knockdown")
 		say("ko_cry")
-		_after(_length("knockdown") * 0.55, func(): Sound.sfx("body_fall", 0.0, 0.02))
+		_after(_length("knockdown") * 0.55, func():
+			Sound.sfx("body_fall", 0.0, 0.02)
+			if state == "ko":
+				Vfx.dust(get_parent(), position, 1.25))
 		knocked_out.emit(self)
 	else:
 		state = "hit"
@@ -1225,6 +1237,10 @@ func _ground_shadow() -> void:
 	var lift := _jump_lift()
 	if state == "thrown":
 		lift = maxf(0.0, -_visual.position.y)
+	var above := lift > 12.0 and state != "thrown"
+	if above != _dust_air and state != "thrown":
+		Vfx.dust(get_parent(), position, 0.54 if above else 0.86)
+	_dust_air = above
 	_shadow.height_ratio = clampf(lift / H, 0.0, 1.0)
 	_shadow.grounded_width = H / 346.0 * (1.32 if state in ["ko", "down"] else 1.0)
 	_shadow.queue_redraw()

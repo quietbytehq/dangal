@@ -107,3 +107,38 @@ static func impact(parent: Node, at: Vector2, direction: int, damage: int, block
 	var size := 0.84 if blocked else clampf(0.48 + damage / 150.0, 0.65, 1.48)
 	mark.scale = Vector2(direction * size, size)
 	parent.add_child(mark)
+
+
+class Dust extends Node2D:
+	var t := 0.0
+	var snow := false
+
+	func _process(delta: float) -> void:
+		t += delta / 0.38
+		if t >= 1.0:
+			queue_free()
+		else:
+			queue_redraw()
+
+	func _draw() -> void:
+		var tone := Color("d9eeff") if snow else Color("ebc199")
+		for i in 12:
+			var sign_x := -1.0 if i % 2 else 1.0
+			var x := sign_x * (17.0 + (1.0 - pow(1.0 - t, 3.0)) * (34.0 + i * 8.0))
+			var y := -t * (8.0 + (i * 17) % 42)
+			var r := (9.0 + i % 5 * 2.0) * (0.55 + t)
+			draw_set_transform(Vector2(x, y), -sign_x * 0.2, Vector2(1.5, 0.62))
+			for k in 3:
+				draw_circle(Vector2.ZERO, r * (1.0 - k * 0.24), Color(tone, 0.10 * (1.0 - t)))
+
+
+static func dust(parent: Node, at: Vector2, strength: float) -> void:
+	var cloud := Dust.new()
+	cloud.position = at
+	cloud.scale = Vector2.ONE * strength
+	cloud.z_index = 2
+	for layer in parent.get_children():
+		if layer is Ambience:
+			cloud.snow = layer.snow
+			break
+	parent.add_child(cloud)
