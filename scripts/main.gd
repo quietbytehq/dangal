@@ -166,6 +166,8 @@ var _sprite_cache := {}
 ## Light per-fighter data for menus: first idle frame, feet anchor, body height.
 var _cards := {}
 var _combo := {1: [0, 0.0], 2: [0, 0.0]}   # player -> [hits, time left on screen]
+var _trail := [0.0, 1.0, 1.0]
+var _trail_delay := [0.0, 0.0, 0.0]
 var _hitstop_token := 0
 
 # character select state
@@ -1260,6 +1262,8 @@ func _start_round() -> void:
 		var prop := Prop.new()
 		world.add_child(prop)
 		prop.setup(spec[0], spec[1], FLOOR_Y)
+	_trail.fill(1.0)
+	_trail_delay.fill(0.0)
 	p1.reset_for_round(400.0)
 	p2.reset_for_round(880.0)
 	clock = ROUND_TIME
@@ -1386,6 +1390,15 @@ func _process(delta: float) -> void:
 
 	for p in [1, 2]:
 		_combo[p][1] = max(float(_combo[p][1]) - real, 0.0)
+
+	if phase in ["fight", "ko"]:
+		for fighter: Fighter in [p1, p2]:
+			var i := fighter.player
+			var hp := float(fighter.health) / fighter.max_health
+			_trail_delay[i] = maxf(0.0, _trail_delay[i] - real)
+			if _trail_delay[i] <= 0.0:
+				_trail[i] = move_toward(_trail[i], hp, real * 0.62)
+			_trail[i] = maxf(hp, _trail[i])
 
 	# the stage (and its video) only runs on the screens that show it
 	var stage_on := phase in STAGE_PHASES
@@ -1585,6 +1598,7 @@ func _result_text(winner: Fighter) -> String:
 
 
 func _on_hit(target: Fighter, blocked: bool) -> void:
+	_trail_delay[target.player] = 0.26
 	shake = max(shake, 3.0 if blocked else 8.0)
 	if blocked:
 		_hitstop(0.04)
@@ -2721,7 +2735,11 @@ func _draw_ultra_text() -> void:
 
 func _health_bar(r: Rect2, f: Fighter, right_side: bool) -> void:
 	hud.draw_rect(r.grow(3), Color(0, 0, 0, 0.7))
-	hud.draw_rect(r, Color(0.45, 0.05, 0.05))
+	hud.draw_rect(r, Color("301921"))
+	var recent := Rect2(r.position, Vector2(r.size.x * _trail[f.player], r.size.y))
+	if right_side:
+		recent.position.x = r.end.x - recent.size.x
+	hud.draw_rect(recent, Color("ef4142"))
 	var frac := float(f.health) / f.max_health
 	var fill := Rect2(r.position, Vector2(r.size.x * frac, r.size.y))
 	if right_side:
