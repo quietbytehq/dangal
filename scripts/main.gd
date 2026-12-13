@@ -1734,10 +1734,14 @@ func _draw_hud() -> void:
 			_neon(font, Vector2(x, 190), "%d HITS" % int(_combo[p][0]), 46,
 					Color(1.0, 0.25, 0.8, a), 300, HORIZONTAL_ALIGNMENT_LEFT if p == 1 else HORIZONTAL_ALIGNMENT_RIGHT)
 
-	if banner != "":
+	if banner != "" and phase == "ko":
+		var age := phase_time - (4.0 if winner_text == "" else 0.0)
+		_announce("TIME OVER" if banner == "TIME" else banner, age, banner == "K.O.")
+	elif banner != "":
 		_outlined(font, Vector2(0, 330), banner, 84, Color(1, 0.8, 0.2))
 	if winner_text != "":
-		_outlined(font, Vector2(0, 400), winner_text, 28, Color.WHITE)
+		if phase_time >= 0.28:
+			_outlined(_ui_bold, Vector2(0, 422), winner_text, 30, Color.WHITE)
 
 	if _ultra_text_t >= 0.0:
 		_draw_ultra_text()
@@ -1750,6 +1754,26 @@ func _draw_hud() -> void:
 
 const SLIDE_TIME := 4.0
 const SLIDE_FADE := 1.0
+
+
+# Animate letters only. Never change phase durations, hit-stop or input windows.
+func _announce(label: String, age: float, knockout: bool) -> void:
+	var settle := pow(1.0 - clampf(age / 0.22, 0.0, 1.0), 3.0)
+	var base := 164 if knockout else 112
+	var size := int(base * (1.0 + 0.32 * settle))
+	var width := _disp_font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
+	var reach := minf(600, width * 0.5 + 88.0) * (1.0 - 0.44 * settle)
+	var ink := Color("22131b")
+	var accent := Color("ff6035") if knockout else GOLD
+	for side in [-1.0, 1.0]:
+		var root := Vector2(640 + side * width * 0.49, 307)
+		hud.draw_colored_polygon(PackedVector2Array([root + Vector2(0, -5), Vector2(640 + side * reach, 305),
+				root + Vector2(0, 5)]), accent)
+	var pos := Vector2(0, 311 + size * 0.32)
+	hud.draw_string_outline(_disp_font, pos + Vector2(0, 7), label, HORIZONTAL_ALIGNMENT_CENTER, 1280, size, 16, ink)
+	hud.draw_string(_disp_font, pos + Vector2(0, 6), label, HORIZONTAL_ALIGNMENT_CENTER, 1280, size, Color("b72b19"))
+	hud.draw_string_outline(_disp_font, pos, label, HORIZONTAL_ALIGNMENT_CENTER, 1280, size, 8, ink)
+	hud.draw_string(_disp_font, pos, label, HORIZONTAL_ALIGNMENT_CENTER, 1280, size, accent.lerp(Color.WHITE, 0.22 + 0.78 * settle))
 
 
 func _draw_slide(i: int, age: float, alpha: float) -> void:
