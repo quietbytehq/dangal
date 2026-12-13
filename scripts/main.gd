@@ -2015,6 +2015,17 @@ func _draw_select(font: Font) -> void:
 	_draw_map(MAP_SELECT)
 	_draw_map_dots(MAP_SELECT, "select")
 	_heading(54, "CHOOSE YOUR FIGHTER", 44)
+	for side in [1, 2]:
+		if side == 2 and _arcade:
+			break
+		var id := _id(side)
+		var r := Rect2(14 if side == 1 else 1070, 93, 196, 348)
+		var accent := Color("64bcff") if side == 1 else Color("ff775e")
+		_portrait(id, "callout", r, _mirror_for(id, "callout", 1 if side == 1 else -1))
+		hud.draw_texture_rect(_shade_down, Rect2(r.position.x, 322, 196, 119), false)
+		hud.draw_rect(r, GOLD if _locked_in[side] else accent, false, 3)
+		hud.draw_string(_caps_font, Vector2(r.position.x, 421), "READY" if _locked_in[side] else "P%d" % side,
+				HORIZONTAL_ALIGNMENT_CENTER, 196, 19, GOLD if _locked_in[side] else accent)
 	_draw_facts(font, Characters.ROSTER[_cursor[1]], 14, 1)
 	if not _arcade:
 		_draw_facts(font, Characters.ROSTER[_cursor[2]], 886, 2)
@@ -2037,9 +2048,11 @@ func _draw_select(font: Font) -> void:
 			hud.draw_string(_ui_bold, Vector2(r.position.x + (4 if p == 1 else r.size.x - 28), r.position.y + 16),
 					"%dP" % p, HORIZONTAL_ALIGNMENT_LEFT, 30, 13, col)
 	if _arcade:
-		_outlined(font, Vector2(260, 560), "ARCADE", 30, Color(1, 0.85, 0.3))
-		_outlined(font, Vector2(260, 592), "Beat every fighter", 16, Color.WHITE)
-		_outlined(font, Vector2(260, 614), "around the world", 16, Color.WHITE)
+		hud.draw_rect(Rect2(1070, 93, 196, 348), Color("171422"))
+		hud.draw_rect(Rect2(1070, 93, 196, 348), GOLD, false, 2)
+		hud.draw_string(_disp_font, Vector2(1070, 242), "ARCADE", HORIZONTAL_ALIGNMENT_CENTER, 196, 42, GOLD)
+		hud.draw_multiline_string(_ui_bold, Vector2(1070, 278), "Beat every fighter\naround the world",
+				HORIZONTAL_ALIGNMENT_CENTER, 196, 19, 2, Color.WHITE)
 	elif _locked_in[1] and _locked_in[2]:
 		_neon(font, Vector2(0, 470), "VS", 36, Color(1, 0.85, 0.3))
 	_outlined(font, Vector2(0, 714), "Arrows choose    Punch / Enter: select    Kick: back" +
@@ -2060,7 +2073,7 @@ const MAP_LON0 := -125.0
 const MAP_PX := 1280.0 / 270.0
 const MAP_LAT_TOP := 74.0
 const MAP_SRC := Rect2(0, 20, 1280, 535)        # the part of world.png that holds every fighter
-const MAP_SELECT := Rect2(173, 72, 934, 390)
+const MAP_SELECT := Rect2(224, 93, 832, 348)
 const MAP_FULL := Rect2(0, 92, 1280, 535)
 
 
