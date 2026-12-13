@@ -1699,18 +1699,32 @@ func _draw_hud() -> void:
 			_draw_stage_select(font)
 			return
 	var w := 1280.0
-	_health_bar(Rect2(40, 30, 500, 28), p1, false)
-	_health_bar(Rect2(w - 540, 30, 500, 28), p2, true)
-	hud.draw_string(font, Vector2(40, 82), p1.display_name, HORIZONTAL_ALIGNMENT_LEFT, -1, 22, Color.WHITE)
-	var p2_name := p2.display_name + (" (CPU %s)" % LEVELS[cpu_level] if p2.cpu else "")
-	hud.draw_string(font, Vector2(w - 540, 82), p2_name, HORIZONTAL_ALIGNMENT_RIGHT, 500, 22, Color.WHITE)
-	_meter_bar(Rect2(40, 122, 300, 12), p1, false)
-	_meter_bar(Rect2(w - 340, 122, 300, 12), p2, true)
-	_win_marks(Vector2(40, 96), wins[1])
-	_win_marks(Vector2(w - 40 - 22 * WINS_NEEDED, 96), wins[2])
-
-	hud.draw_string(font, Vector2(w / 2 - 50, 64), "%02d" % int(ceil(clock)),
-			HORIZONTAL_ALIGNMENT_CENTER, 100, 44, Color(1, 0.85, 0.3))
+	for fighter: Fighter in [p1, p2]:
+		var right := fighter.player == 2
+		var x := 712.0 if right else 36.0
+		var label := fighter.display_name
+		if right and fighter.cpu:
+			label += "   /   CPU " + str(LEVELS[cpu_level])
+		var plate := PackedVector2Array([Vector2(30, 23), Vector2(582, 23), Vector2(564, 59),
+				Vector2(482, 59), Vector2(461, 92), Vector2(30, 92)])
+		if right:
+			for i in plate.size():
+				plate[i].x = w - plate[i].x
+		hud.draw_colored_polygon(plate, Color(0.045, 0.037, 0.064, 0.91))
+		hud.draw_line(plate[0], plate[1], GOLD, 2.0, true)
+		_health_bar(Rect2(x, 30, 532, 23), fighter, right)
+		var align := HORIZONTAL_ALIGNMENT_RIGHT if right else HORIZONTAL_ALIGNMENT_LEFT
+		hud.draw_string(_disp_font, Vector2(x, 83), label, align, 532, 26, Color("fff4db"))
+		_win_marks(Vector2(507 if not right else 729, 66), wins[fighter.player])
+		_meter_bar(Rect2(36 if not right else 944, 99, 300, 9), fighter, right)
+	var crest := PackedVector2Array([Vector2(588, 22), Vector2(692, 22), Vector2(681, 78),
+			Vector2(640, 96), Vector2(599, 78), Vector2(588, 22)])
+	hud.draw_colored_polygon(crest, Color("16131c"))
+	hud.draw_polyline(crest, GOLD, 2.0, true)
+	var clock_color := Color("ff654c") if clock <= 10.0 else Color("fff2d2")
+	hud.draw_string(_disp_font, Vector2(589, 65), "%02d" % int(ceil(clock)),
+			HORIZONTAL_ALIGNMENT_CENTER, 100, 52, clock_color)
+	hud.draw_string(_caps_font, Vector2(590, 83), "KO", HORIZONTAL_ALIGNMENT_CENTER, 100, 17, GOLD)
 
 	# combo counters, on the attacker's side
 	for p in [1, 2]:
@@ -2746,12 +2760,21 @@ func _health_bar(r: Rect2, f: Fighter, right_side: bool) -> void:
 		fill.position.x = r.end.x - fill.size.x
 	var col := Color(1, 0.8, 0.15) if frac > 0.3 else Color(1, 0.3, 0.1)
 	hud.draw_rect(fill, col)
+	if fill.size.x > 0:
+		hud.draw_rect(Rect2(fill.position, Vector2(fill.size.x, 5)), Color(1, 1, 0.88, 0.44))
+		hud.draw_rect(Rect2(fill.position + Vector2(0, 17), Vector2(fill.size.x, 6)), Color(0.64, 0.16, 0.03, 0.34))
+	for tick in range(1, 10):
+		var at := r.position + Vector2(r.size.x * tick / 10.0, 0)
+		hud.draw_line(at, at + Vector2(0, 7), Color(0, 0, 0, 0.42), 2)
 
 
 func _win_marks(at: Vector2, n: int) -> void:
 	for i in WINS_NEEDED:
 		var c := Color(1, 0.8, 0.2) if i < n else Color(0.2, 0.2, 0.2, 0.8)
-		hud.draw_circle(at + Vector2(i * 22 + 8, 8), 8, c)
+		var center := at + Vector2(i * 22 + 8, 8)
+		hud.draw_circle(center, 10, Color("171320"))
+		hud.draw_circle(center, 8, c)
+		hud.draw_arc(center, 8, 0, TAU, 20, GOLD, 1.2, true)
 
 
 ## A fighter's country flag with a thin dark border.
