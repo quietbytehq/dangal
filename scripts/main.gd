@@ -1738,7 +1738,8 @@ func _draw_hud() -> void:
 		var age := phase_time - (4.0 if winner_text == "" else 0.0)
 		_announce("TIME OVER" if banner == "TIME" else banner, age, banner == "K.O.")
 	elif banner != "":
-		_outlined(font, Vector2(0, 330), banner, 84, Color(1, 0.8, 0.2))
+		var age := phase_time - 2.3 if banner == "FIGHT!" else phase_time
+		_announce(banner, age, false)
 	if winner_text != "":
 		if phase_time >= 0.28:
 			_outlined(_ui_bold, Vector2(0, 422), winner_text, 30, Color.WHITE)
