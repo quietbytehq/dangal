@@ -2680,11 +2680,21 @@ func _draw_versus(font: Font) -> void:
 	_portrait(id1, "callout", left, _mirror_for(id1, "callout", 1))
 	_portrait(id2, "callout", right, _mirror_for(id2, "callout", -1),
 			Color(0.8, 0.9, 1.2) if id1 == id2 else Color.WHITE)
-	# neon split line
-	hud.draw_line(Vector2(640, 0), Vector2(640, 720), Color(GOLD, 0.95), 6.0)
+	hud.draw_texture_rect(_shade_down, Rect2(0, 498, 1280, 222), false)
+	var split := clampf((phase_time - 0.26) / 0.19, 0.0, 1.0)
+	if split > 0.0:
+		var top := Vector2(640, 360 - 360 * split)
+		var bottom := Vector2(640, 360 + 360 * split)
+		hud.draw_line(top, bottom, INK, 12.0)
+		hud.draw_line(top, bottom, GOLD, 4.0)
+		var flare := clampf(1.0 - absf(phase_time - 0.45) / 0.24, 0.0, 1.0)
+		for i in 16:
+			var direction := Vector2.from_angle(TAU * i / 16.0 + 0.1)
+			var from := Vector2(640, 360) + direction * 46.0
+			hud.draw_line(from, from + direction * (85.0 + i % 3 * 23.0), Color(GOLD, flare), 3.0, true)
 	if phase_time > 0.45:
 		var pop: float = clamp((phase_time - 0.45) / 0.15, 0.0, 1.0)
-		_neon(font, Vector2(0, 400), "VS", int(lerp(260.0, 150.0, pop)), Color(1, 0.85, 0.2))
+		_neon(_disp_font, Vector2(0, 400), "VS", int(lerp(260.0, 150.0, pop)), Color(1, 0.85, 0.2))
 	_outlined(font, Vector2(-320, 680), Characters.get_def(id1)["name"], 46, Color(0.4, 0.75, 1.0))
 	_outlined(font, Vector2(320, 680), Characters.get_def(id2)["name"], 46, Color(1.0, 0.4, 0.4))
 	var n1 := font.get_string_size(Characters.get_def(id1)["name"], HORIZONTAL_ALIGNMENT_LEFT, -1, 46).x
