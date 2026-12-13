@@ -1403,13 +1403,15 @@ func _process(delta: float) -> void:
 	for p in [1, 2]:
 		_combo[p][1] = max(float(_combo[p][1]) - real, 0.0)
 
+	# Hit-stop can start mid-frame. Use the frame delta for cosmetics only.
+	var visual_delta := minf(delta / GAME_SPEED, 0.05)
 	if phase in ["fight", "ko"]:
 		for fighter: Fighter in [p1, p2]:
 			var i := fighter.player
 			var hp := float(fighter.health) / fighter.max_health
-			_trail_delay[i] = maxf(0.0, _trail_delay[i] - real)
+			_trail_delay[i] = maxf(0.0, _trail_delay[i] - visual_delta)
 			if _trail_delay[i] <= 0.0:
-				_trail[i] = move_toward(_trail[i], hp, real * 0.62)
+				_trail[i] = move_toward(_trail[i], hp, visual_delta * 0.62)
 			_trail[i] = maxf(hp, _trail[i])
 
 	# the stage (and its video) only runs on the screens that show it
@@ -1421,7 +1423,7 @@ func _process(delta: float) -> void:
 
 	shake = max(shake - real * 30.0, 0.0)
 	var jitter := Vector2(randf_range(-shake, shake), randf_range(-shake, shake))
-	_frame_stage(real, jitter)
+	_frame_stage(visual_delta, jitter)
 	if _fps_label.visible:
 		_fps_label.text = "%d FPS" % Engine.get_frames_per_second()
 	hud.queue_redraw()
