@@ -186,6 +186,11 @@ func _draw() -> void:
 		var core := Rect2(r.position.x, _y - r.size.y * 0.42, r.size.x, r.size.y * 0.84)
 		draw_texture_rect(_band_tex, halo, false, Color(glow, 0.34 * a))
 		draw_texture_rect(_band_tex, core, false, Color(hot, 0.7 * a))
+		for i in 7:
+			var u := fposmod(t * 2.4 + i * 0.31, 1.0)
+			var x := lerpf(r.position.x, r.end.x, u if _dir > 0 else 1.0 - u)
+			var y := _y + (1 if i % 2 else -1) * r.size.y * (0.36 + i * 0.024)
+			draw_line(Vector2(x, y), Vector2(x - _dir * 44, y), Color(hot, a * sin(u * PI) * 0.7), 2.0, true)
 	elif kind in ["rush", "lion", "tembo"]:
 		# green-gold (or all-gold) streak trailing behind the charge, fading out behind him
 		if _hit or t >= RUSH_TIME:

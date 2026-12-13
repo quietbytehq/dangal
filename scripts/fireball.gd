@@ -109,6 +109,18 @@ func _draw() -> void:
 
 
 func _draw_fireball() -> void:
+	var style: Array = LOOKS.get(kind, LOOKS["fireball"])
+	var hue: Color = style[2]
+	var radius_px := float(style[3])
+	var length := minf(t * _speed(), radius_px * 3.0)
+	if length > 2.0:
+		for k in 5:
+			var offset_y := (k - 2) * radius_px * 0.23
+			var head := Vector2(0, offset_y)
+			var tail := Vector2(-direction * length * (0.84 + 0.15 * sin(t * 19 + k)), offset_y * 0.6)
+			var side := Vector2(0, radius_px * (0.13 if k == 2 else 0.06))
+			draw_colored_polygon(PackedVector2Array([head - side, head + side, tail]), Color(hue, 0.48))
+			draw_line(head, tail * 0.85, Color(hue.lightened(0.6), 0.63), 1.8, true)
 	if _orb:
 		# soft glow under the generated orb animation
 		var look: Array = LOOKS.get(kind, LOOKS["fireball"])
