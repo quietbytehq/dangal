@@ -230,6 +230,16 @@ func _ready() -> void:
 	# code-drawn life on top of the background: kites, birds, petals, lights
 	ambience = Ambience.new()
 	world.add_child(ambience)
+	# A translucent wash behind the play area keeps costumes untouched.
+	var wash := TextureRect.new()
+	wash.z_index = -8
+	wash.position = Vector2(-48, 0)
+	wash.size = Vector2(1376, 720)
+	wash.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	wash.texture = _gradient([0.0, 0.41, 0.72, 0.9, 1.0], [
+			Color(INK, 0.20), Color(INK, 0.09), Color(INK, 0.19),
+			Color(INK, 0.025), Color(INK, 0.29)], Vector2.DOWN)
+	world.add_child(wash)
 	_crowd.bus = "SFX"
 	bg_video.bus = "SFX"
 	_set_stage(0)
