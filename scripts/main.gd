@@ -106,6 +106,8 @@ var shake := 0.0
 var hud: Control
 var _fps_label: Label
 var world: Node2D
+var _shown_banner := ""
+var _banner_age := 0.0
 var _pan := 0.0
 var bg: Sprite2D
 var bg_video: VideoStreamPlayer
@@ -1405,6 +1407,11 @@ func _process(delta: float) -> void:
 
 	# Hit-stop can start mid-frame. Use the frame delta for cosmetics only.
 	var visual_delta := minf(delta / GAME_SPEED, 0.05)
+	if banner != _shown_banner:
+		_shown_banner = banner
+		_banner_age = 0.0
+	else:
+		_banner_age += minf(real, 0.05)
 	if phase in ["fight", "ko"]:
 		for fighter: Fighter in [p1, p2]:
 			var i := fighter.player
@@ -1788,16 +1795,13 @@ func _draw_hud() -> void:
 					Color(1.0, 0.25, 0.8, a), 300, HORIZONTAL_ALIGNMENT_LEFT if p == 1 else HORIZONTAL_ALIGNMENT_RIGHT)
 
 	if banner != "" and phase == "ko":
-		var age := phase_time - (4.0 if winner_text == "" else 0.0)
-		_announce("TIME OVER" if banner == "TIME" else banner, age, banner == "K.O.")
+		_announce("TIME OVER" if banner == "TIME" else banner, _banner_age, banner == "K.O.")
 	elif banner != "":
-		var age := phase_time - 2.3 if banner == "FIGHT!" else phase_time
-		_announce(banner, age, false)
-	if winner_text != "":
-		if phase_time >= 0.28:
-			_outlined(_ui_bold, Vector2(0, 422), winner_text, 30, Color.WHITE)
+		_announce(banner, _banner_age, false)
+	if winner_text != "" and _banner_age >= 0.28:
+		_outlined(_ui_bold, Vector2(0, 422), winner_text, 30, Color.WHITE)
 
-	if _ultra_text_t >= 0.0:
+	if _ultra_text_t >= 0.0 and phase != "ko":
 		_draw_ultra_text()
 
 	if paused:
