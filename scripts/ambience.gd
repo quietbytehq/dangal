@@ -4,6 +4,8 @@ extends Node2D
 ## Sits just in front of the background (and its video loop) and behind props and fighters.
 ## Positions are in the 1280x720 stage space and match the painted backgrounds.
 
+# Only drifting objects move independently. Lights stay on the painted buildings.
+var parallax := 0.0
 var stage := 0          # index into main.gd STAGES: 0 Karachi, 1 Hunza, 2 Amazon, 3 China have their own sets
 var snow := false       # set by main.gd before setup(): a blizzard instead of a stage's own set
 var t := 0.0
@@ -176,6 +178,8 @@ func _draw() -> void:
 		draw_circle(Vector2(_plane_x, 46), 2.5, Color(1, 0.2, 0.2, blink))
 		draw_circle(Vector2(_plane_x + 8, 46), 1.5, Color(1, 1, 1, 0.7))
 	for it in _items:
+		var drift := parallax * (-0.42 if it["kind"] in ["cloud", "eagle", "crow"] else 0.67)
+		draw_set_transform(Vector2(drift, 0))
 		match it["kind"]:
 			"kite":
 				var bob: float = sin(t * 1.4 + it["phase"]) * 10.0
@@ -210,7 +214,7 @@ func _draw() -> void:
 				var r: float = 3.5
 				var ang: float = t * it["spin"] + it["phase"]
 				var p: Vector2 = Vector2(it["x"], it["y"])
-				draw_set_transform(p, ang, Vector2(1.0, 0.45 + 0.4 * abs(sin(ang))))
+				draw_set_transform(p + Vector2(drift, 0), ang, Vector2(1.0, 0.45 + 0.4 * abs(sin(ang))))
 				draw_circle(Vector2.ZERO, r, it["col"])
 				draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 			"flake":

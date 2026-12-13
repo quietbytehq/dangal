@@ -1434,6 +1434,7 @@ func _frame_stage(real: float, jitter: Vector2) -> void:
 		world.position = Vector2.ZERO
 		bg.position = Vector2.ZERO
 		bg_video.position = Vector2.ZERO
+		ambience.parallax = 0.0
 		ambience.position = Vector2.ZERO
 		bg_video.scale = Vector2.ONE
 		ambience.scale = Vector2.ONE
@@ -1456,6 +1457,7 @@ func _frame_stage(real: float, jitter: Vector2) -> void:
 	offset.x -= jitter.x - clampf(jitter.x, -30.0, 30.0)
 	bg.position = offset
 	bg_video.position = offset
+	ambience.parallax = _pan
 	ambience.position = offset
 	bg_video.scale = Vector2.ONE * zoom
 	ambience.scale = bg_video.scale
