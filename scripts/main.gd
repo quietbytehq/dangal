@@ -2386,6 +2386,9 @@ func _draw_story(_font: Font) -> void:
 		hud.draw_rect(frame, Color(0.09, 0.08, 0.13))
 		hud.draw_string(_disp_font, Vector2(frame.position.x, frame.get_center().y + 30), "DANGAL",
 				HORIZONTAL_ALIGNMENT_CENTER, frame.size.x, 120, Color(1, 1, 1, 0.06))
+	# Reveal only the artwork. Keep the story captions and skip cues legible.
+	if t < 0.24:
+		hud.draw_rect(frame, Color(INK, 0.7 * pow(1.0 - clampf(t / 0.24, 0.0, 1.0), 2.0)))
 	# a comic panel: black keyline, white border
 	hud.draw_rect(frame.grow(7), Color.BLACK, false, 4.0)
 	hud.draw_rect(frame.grow(3), Color(0.97, 0.96, 0.93), false, 5.0)
@@ -2721,16 +2724,20 @@ func _draw_victory(font: Font) -> void:
 	var small := Rect2(860 if champ_left else 40, 150, 380, 420)
 	# the winner faces the loser's panel
 	_portrait(_champ.char_id, "win", big, _mirror_for(_champ.char_id, "win", 1 if champ_left else -1))
-	hud.draw_rect(small.grow(4), Color(0.3, 0.4, 0.6, 0.9), false, 4.0)
+	var reveal := clampf(phase_time / 0.38, 0.0, 1.0)
+	hud.draw_line(Vector2(big.get_center().x + (398 if champ_left else -398), 0),
+			Vector2(big.get_center().x + (398 if champ_left else -398), 720 * reveal), GOLD, 4)
+	small.position.x += (1 if champ_left else -1) * 32.0 * pow(1.0 - reveal, 3.0)
+	hud.draw_rect(small.grow(3), Color("99794a"), false, 3.0)
 	_portrait(loser.char_id, "beaten", small,
 			_mirror_for(loser.char_id, "beaten", -1 if champ_left else 1), Color(0.75, 0.8, 0.95))
 	# the title sits over the loser's side, above the small panel, so the winner's face stays clear
 	var name_x: float = small.get_center().x - 640.0
 	var title := _result_text(_champ)
-	var tsize := 60
-	while tsize > 30 and font.get_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, -1, tsize).x > 430:
+	var tsize := 68
+	while tsize > 30 and _disp_font.get_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, -1, tsize).x > 430:
 		tsize -= 4
-	_neon(font, Vector2(name_x, 82), title, tsize, Color(1, 0.85, 0.2))
+	_neon(_disp_font, Vector2(name_x, 82), title, tsize, Color(1, 0.85, 0.2))
 	_outlined(font, Vector2(name_x, 128), "%s WINS THE DANGAL" % _champ.display_name, 22, Color.WHITE)
 	if phase_time > 1.4:
 		var sx := 60.0 if champ_left else 560.0
