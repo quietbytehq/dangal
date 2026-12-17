@@ -12,7 +12,7 @@ The character art and animation come from AI-generated video, cut frame by frame
 
 | | |
 |---|---|
-| ![A blocked blow in the Pink Mosque](docs/screenshots/fight.jpg) | ![Rustam charges a special in the Hunza Valley](docs/screenshots/special.jpg) |
+| ![A blow lands in the Pink Mosque](docs/screenshots/fight.jpg) | ![Rustam charges a special in the Hunza Valley](docs/screenshots/special.jpg) |
 | ![The fighter select screen and world map](docs/screenshots/select.jpg) | ![A painted page from the arcade story](docs/screenshots/story.jpg) |
 
 ![The White Demon, the arcade's last fight](docs/screenshots/white_demon.jpg)
