@@ -24,7 +24,7 @@ jobs:
       # pinned to an exact image (the 4.5 tag as of Nov 2026) so a changed upstream image can't slip into builds
       image: barichello/godot-ci@sha256:47ed7691208a265081bde2cecb6859dcbb855236685d44ae1730cb922d743cdf
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false   # no repository token left on disk for the build tools
 
@@ -130,7 +130,7 @@ jobs:
     permissions:
       contents: write   # attach the packages to the release
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
           sparse-checkout: release_notes
