@@ -76,6 +76,34 @@ function Save-Screen([string] $path) {
   $g.Dispose(); $bmp.Dispose()
 }
 
+# Small JPEG of several pictures side by side (or of one picture, shrunk).
+function Save-Sheet([string[]] $files, [string] $path, [int] $cols, [int] $w, [int] $h) {
+  Add-Type -AssemblyName System.Drawing
+  $lines = [int] [math]::Ceiling($files.Count / $cols)
+  $bmp = New-Object System.Drawing.Bitmap ($cols * $w), ($lines * $h)
+  $g = [System.Drawing.Graphics]::FromImage($bmp)
+  $g.InterpolationMode = [System.Drawing.Drawing2D.InterpolationMode]::HighQualityBicubic
+  $g.Clear([System.Drawing.Color]::Black)
+  for ($i = 0; $i -lt $files.Count; $i++) {
+    $img = [System.Drawing.Image]::FromFile($files[$i])
+    $g.DrawImage($img, ($i % $cols) * $w, [int] [math]::Floor($i / $cols) * $h, $w, $h)
+    $img.Dispose()
+  }
+  $codec = [System.Drawing.Imaging.ImageCodecInfo]::GetImageEncoders() | Where-Object { $_.MimeType -eq "image/jpeg" }
+  $quality = New-Object System.Drawing.Imaging.EncoderParameters 1
+  $quality.Param[0] = New-Object System.Drawing.Imaging.EncoderParameter ([System.Drawing.Imaging.Encoder]::Quality), ([long] 68)
+  $bmp.Save($path, $codec, $quality)
+  $g.Dispose(); $bmp.Dispose()
+}
+# Pictures are also printed into the job log as text (base64 of a JPEG between SHEET_BEGIN_x and
+# SHEET_END_x), like the screenshot tour in release.yml: artifact downloads may be blocked for reviewers.
+function Print-Picture([string] $label, [string] $path) {
+  $text = [Convert]::ToBase64String([IO.File]::ReadAllBytes($path))
+  Write-Host "SHEET_BEGIN_$label"
+  for ($i = 0; $i -lt $text.Length; $i += 2000) { Write-Host $text.Substring($i, [math]::Min(2000, $text.Length - $i)) }
+  Write-Host "SHEET_END_$label"
+}
+
 Write-Host ("Machine: " + (Get-CimInstance Win32_OperatingSystem).Caption + " " + [Environment]::OSVersion.Version)
 
 # ---- 1. what the package says about itself ---------------------------------------------------
@@ -151,9 +179,14 @@ if ($pkg) {
   $data = Data-Dir
   if ($data) {
     $where = if ($data -eq $dataPackaged) { "the package's own private folder (virtualized AppData)" } else { "the ordinary AppData folder (NOT virtualized on this Windows)" }
-    $beside = @(Get-ChildItem $pkg.InstallLocation -Recurse -File | Where-Object { $_.LastWriteTime -gt (Get-Date).AddMinutes(-30) -and $_.Name -notmatch '^(AppxManifest\.xml|AppxBlockMap\.xml|AppxSignature\.p7x|\[Content_Types\]\.xml)$' })
+    # anything in the install folder that did not come out of the package was written there by the game
+    $zip = [IO.Compression.ZipFile]::OpenRead($signed)
+    $shipped = @($zip.Entries | ForEach-Object { [uri]::UnescapeDataString($_.FullName).Replace('/', '\') })
+    $zip.Dispose()
+    $beside = @(Get-ChildItem $pkg.InstallLocation -Recurse -File | ForEach-Object { $_.FullName.Substring($pkg.InstallLocation.Length + 1) } |
+      Where-Object { ($shipped -notcontains $_) -and ($_ -notmatch '^AppxMetadata\\') })
     $state = if ($data -eq $dataPackaged) { "PASS" } else { "WARN" }
-    Note "Save/settings location (user://)" $state "$data = $where; files: $((Get-ChildItem $data -Recurse -File | ForEach-Object { $_.FullName.Substring($data.Length + 1) }) -join ', '); other location exists: $(Test-Path $(if ($data -eq $dataPackaged) { $dataPlain } else { $dataPackaged })); files written beside the exe: $($beside.Count)"
+    Note "Save/settings location (user://)" $state "$data = $where; files: $((Get-ChildItem $data -Recurse -File | ForEach-Object { $_.FullName.Substring($data.Length + 1) }) -join ', '); other location exists: $(Test-Path $(if ($data -eq $dataPackaged) { $dataPlain } else { $dataPackaged })); files in the install folder that are not from the package: $($beside.Count) $($beside -join ', ')"
     # a settings file like the game's own, to follow through the next launch and the update
     $settings = Join-Path $data "settings.cfg"
     if (-not (Test-Path $settings)) { [IO.File]::WriteAllText($settings, "[options]`n`ncpu_level=2`nmusic=3`nsound=4`nfullscreen=0`n") }
@@ -184,7 +217,14 @@ if ($pkg) {
     Start-Sleep -Seconds 40
     $proc = Get-Process -Name "Dangal" -ErrorAction SilentlyContinue | Select-Object -First 1
     $shot = "see desktop-after-start.png"
-    try { Save-Screen (Join-Path $OutDir "desktop-after-start.png") } catch { $shot = "no desktop picture ($($_.Exception.Message))" }
+    try {
+      $desk = Join-Path $OutDir "desktop-after-start.png"
+      Save-Screen $desk
+      $size = [System.Windows.Forms.SystemInformation]::VirtualScreen
+      $small = Join-Path $OutDir "desktop-after-start.jpg"
+      Save-Sheet @($desk) $small 1 ([math]::Min(1024, $size.Width)) ([int] ([math]::Min(1024, $size.Width) * $size.Height / $size.Width))
+      Print-Picture "desktop" $small
+    } catch { $shot = "no desktop picture ($($_.Exception.Message))" }
     if ($proc) {
       Note "Start from the Start-menu entry (real window)" "PASS" "still running after 40 s; window title '$($proc.MainWindowTitle)'; $shot"
     } else {
@@ -203,7 +243,14 @@ if ($pkg) {
     if (-not $done) { Stop-Game }
     $n = @(Get-ChildItem $shots -Filter "*.png" -ErrorAction SilentlyContinue).Count
     if ($n -gt 0) {
-      Note "Screenshot tour with real rendering" "PASS" "$n pictures drawn by the installed game (tour finished by itself: $done); see shots/"
+      # keep eight pictures spread over the tour (all of them would be about 140 MB), and one sheet of them
+      $all = @(Get-ChildItem $shots -Filter "*.png" | Sort-Object Name)
+      $keep = @(0..7 | ForEach-Object { $all[[int] [math]::Floor($_ * ($all.Count - 1) / 7)].FullName } | Select-Object -Unique)
+      $all | Where-Object { $keep -notcontains $_.FullName } | Remove-Item -Force
+      $sheet = Join-Path $OutDir "tour-sheet.jpg"
+      Save-Sheet $keep $sheet 4 426 240
+      Print-Picture "tour" $sheet
+      Note "Screenshot tour with real rendering" "PASS" "$n pictures drawn by the installed game (tour finished by itself: $done); 8 kept in shots/, see tour-sheet.jpg"
     } else {
       Note "Screenshot tour with real rendering" "WARN" "no pictures (tour finished by itself: $done); this machine may have no usable graphics"
     }
@@ -246,6 +293,11 @@ if ($pkg) {
 
   # ---- keep the game logs, then remove everything ----------------------------------------------
   $data = Data-Dir
+  if ($data -and (Test-Path (Join-Path $data "logs"))) {
+    Write-Host "--- what the game logged about itself ---"
+    Get-ChildItem (Join-Path $data "logs") -Filter "*.log" | Select-String -Pattern "Godot Engine|OpenGL|ANGLE|Direct3D|Vulkan|ERROR|WARNING" |
+      ForEach-Object { $_.Line.Trim() } | Group-Object | ForEach-Object { "{0,3}x  {1}" -f $_.Count, $_.Name } | Select-Object -First 25 | Write-Host
+  }
   if ($data -and (Test-Path (Join-Path $data "logs"))) { Copy-Item (Join-Path $data "logs") (Join-Path $OutDir "game-logs") -Recurse -Force }
   try {
     Get-AppxPackage -Name $id.Name | Remove-AppxPackage
