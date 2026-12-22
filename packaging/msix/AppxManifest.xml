@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Dangal for the Microsoft Store: the ordinary Windows export, packaged as a full-trust desktop app.
+
+  The three identity values below come from Partner Center (product "Dangal", Store ID 9PK3RB8W02X8)
+  and must match it exactly, or the Store rejects the upload. @VERSION@ is filled in by
+  build-msix.ps1 from project.godot (1.1.1 becomes 1.1.1.0; the Store wants the last part to be 0).
+
+  Capabilities: only runFullTrust, which every packaged desktop program needs. The game has no
+  network code at all (no online play, leaderboards, analytics or update check), so no network
+  capability is declared.
+-->
+<Package
+  xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
+  xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
+  xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
+  IgnorableNamespaces="uap rescap">
+
+  <Identity
+    Name="QuietByteHQ.Dangal"
+    Publisher="CN=68A22DCF-856A-47F9-BCC7-AE6402326712"
+    Version="@VERSION@"
+    ProcessorArchitecture="x64" />
+
+  <Properties>
+    <DisplayName>Dangal</DisplayName>
+    <PublisherDisplayName>QuietByteHQ</PublisherDisplayName>
+    <Logo>Assets\StoreLogo.png</Logo>
+  </Properties>
+
+  <Dependencies>
+    <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.19041.0" MaxVersionTested="10.0.26100.0" />
+  </Dependencies>
+
+  <Resources>
+    <Resource Language="en-us" />
+  </Resources>
+
+  <Applications>
+    <Application Id="Dangal" Executable="Dangal.exe" EntryPoint="Windows.FullTrustApplication">
+      <uap:VisualElements
+        DisplayName="Dangal"
+        Description="2D arcade fighting game with ten fighters from around the world"
+        BackgroundColor="transparent"
+        Square150x150Logo="Assets\Square150x150Logo.png"
+        Square44x44Logo="Assets\Square44x44Logo.png">
+        <uap:DefaultTile Wide310x150Logo="Assets\Wide310x150Logo.png" />
+      </uap:VisualElements>
+    </Application>
+  </Applications>
+
+  <Capabilities>
+    <rescap:Capability Name="runFullTrust" />
+  </Capabilities>
+</Package>
