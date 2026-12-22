@@ -62,7 +62,7 @@ $manifestOut = Join-Path $layout "AppxManifest.xml"
 
 # --- resources.pri: lets Windows pick the sharper .scale-200 / .targetsize-N tile pictures ---
 $priConfig = Join-Path $work "priconfig.xml"
-& $makepri createconfig /cf $priConfig /dl en-US /pv 10.0.0 /o
+& $makepri createconfig /cf $priConfig /dq en-US /pv 10.0.0 /o
 if ($LASTEXITCODE -ne 0) { throw "makepri createconfig failed ($LASTEXITCODE)" }
 # one resources.pri for everything (the default splits by scale, which is for app bundles)
 [xml] $cfg = Get-Content $priConfig
