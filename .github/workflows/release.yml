@@ -75,7 +75,7 @@ jobs:
       - name: Upload screenshots
         if: github.event_name == 'workflow_dispatch' && github.event.inputs.tag == ''
         continue-on-error: true
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4.6.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: screenshots
           path: shots/
@@ -91,7 +91,7 @@ jobs:
           godot --headless --export-release "Windows Desktop" build/windows/Dangal.exe
 
       - name: Keep the Windows export for the Microsoft Store package
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4.6.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: msix-input          # not "dangal-*": the publish job must not pick it up
           path: build/windows/
@@ -112,7 +112,7 @@ jobs:
           (cd dist && sha256sum * > SHA256SUMS.txt && cat SHA256SUMS.txt)
 
       - name: Upload Linux packages
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4.6.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: dangal-linux
           path: |
@@ -120,13 +120,13 @@ jobs:
             dist/*.deb
 
       - name: Upload Windows installer
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4.6.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: dangal-windows
           path: dist/*-Setup.exe
 
       - name: Upload checksums
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4.6.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: dangal-checksums
           path: dist/SHA256SUMS.txt
