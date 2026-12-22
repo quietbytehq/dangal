@@ -90,6 +90,15 @@ jobs:
           mkdir -p build/windows
           godot --headless --export-release "Windows Desktop" build/windows/Dangal.exe
 
+      - name: Keep the Windows export for the Microsoft Store package
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4.6.2
+        with:
+          name: msix-input          # not "dangal-*": the publish job must not pick it up
+          path: build/windows/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 3
+
       - name: Install packaging tools
         run: apt-get install -y nsis curl file
 
@@ -121,6 +130,15 @@ jobs:
         with:
           name: dangal-checksums
           path: dist/SHA256SUMS.txt
+
+  msix:
+    # The same Windows export as an unsigned .msix for the Microsoft Store. It is only kept on the
+    # run page (artifact "msix-package"); it is never attached to the release or sent to the Store.
+    needs: export
+    permissions:
+      contents: read
+      actions: read
+    uses: ./.github/workflows/msix.yml
 
   publish:
     # only for a pushed tag, or a manual run that names a release tag
